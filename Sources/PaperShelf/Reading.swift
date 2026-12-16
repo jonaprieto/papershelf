@@ -226,6 +226,7 @@ struct MarkRow: View {
         .accessibilityAction(named: "Reply to the note", startReply)
         .accessibilityAction(named: "Delete the mark", remove)
         .onHover { hovering = $0 }
+        .onTapGesture(count: 2) { editing = true }
         .onTapGesture(perform: jump)
         // Opened from the pencil or from E in the rail, the editor starts on the note as
         // it stands and takes the keys, so typing begins without a click.
