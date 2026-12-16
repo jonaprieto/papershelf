@@ -4,6 +4,27 @@ All notable changes to PaperShelf are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are plain semantic
 numbers rather than dates.
 
+## [1.23.0] - 2026-12-16
+
+### Added
+
+- Each mark in the notes list shows a short id, such as `#ilg0cs`, so a note can be named in
+  a conversation. The highlight tools list it as `short_id` and take it wherever they take
+  a mark's id.
+- A note takes replies. Each reply goes under the note with who wrote it and when, in the
+  note's own text, so every PDF reader shows the whole thread.
+- A double click on a note in the notes list opens it for editing.
+- A right click on a note copies the note, the passage or its id, edits it, replies to it,
+  hands it to ChatGPT, or deletes the mark.
+
+### Fixed
+
+- The badge PDFKit draws beside a highlight with a note no longer covers the words after
+  it. It shows only while the pointer is on that highlight.
+- Highlighter colours name themselves as soon as they are pointed at in the bar over a
+  mark, the reader window's bar and the split view's bar, rather than after the system
+  tooltip's delay.
+
 ## [1.22.0] - 2026-11-26
 
 ### Added
