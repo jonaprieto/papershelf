@@ -1120,11 +1120,86 @@ final class FitWidthPDFView: PDFView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         observePageChanges()
+        _ = Self.noteBadgesStartHidden
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         observePageChanges()
+        _ = Self.noteBadgesStartHidden
+    }
+
+    /// PDFKit's badge for a mark with a note sits on the words after the mark, so each one
+    /// is hidden as PDFKit makes it, before it reaches a page, and shown only while the
+    /// pointer is on its mark. PDFKit never shows a hidden badge again by itself.
+    private static let noteBadgesStartHidden: NSObjectProtocol = NotificationCenter.default
+        .addObserver(forName: NSView.frameDidChangeNotification, object: nil, queue: nil) { note in
+            guard let badge = note.object as? NSImageView, badge.window == nil,
+                  NSStringFromClass(type(of: badge)).hasPrefix("PDF") else { return }
+            badge.isHidden = true
+        }
+
+    private var hoverArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero,
+                                  options: [.mouseMoved, .mouseEnteredAndExited,
+                                            .activeInActiveApp, .inVisibleRect],
+                                  owner: self)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        showNoteBadge(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        showNoteBadge(at: nil)
+    }
+
+    /// Shows the badge of the mark under the point, or of the badge under it, and hides
+    /// every other one.
+    func showNoteBadge(at point: CGPoint?) {
+        let badges = noteBadges
+        let pointed = point.flatMap { point in
+            badges.first { convert($0.frame, from: $0.superview).contains(point) }
+                .flatMap(badgeOwner) ?? notedMark(at: point)
+        }
+        for badge in badges {
+            let shows = pointed != nil && badgeOwner(badge) === pointed
+            if badge.isHidden == shows { badge.isHidden = !shows }
+        }
+    }
+
+    private var noteBadges: [NSView] {
+        (documentView?.subviews ?? []).flatMap(\.subviews).filter { $0 is NSImageView }
+    }
+
+    private func notedMark(at point: CGPoint) -> PDFAnnotation? {
+        guard let page = page(for: point, nearest: false) else { return nil }
+        let onPage = convert(point, to: page)
+        return page.annotations.last {
+            !($0.contents ?? "").isEmpty && $0.type != "Popup" && $0.bounds.contains(onPage)
+        }
+    }
+
+    /// The mark a badge belongs to. PDFKit sets the badge just off the mark's top-right
+    /// corner and says nothing else about which mark it is for, so the nearest corner of
+    /// a mark with a note is taken as its own.
+    private func badgeOwner(_ badge: NSView) -> PDFAnnotation? {
+        let frame = convert(badge.frame, from: badge.superview)
+        let corner = CGPoint(x: frame.minX, y: frame.minY)
+        guard let page = page(for: corner, nearest: true) else { return nil }
+        let onPage = convert(corner, to: page)
+        return page.annotations
+            .filter { !($0.contents ?? "").isEmpty }
+            .min { hypot($0.bounds.maxX - onPage.x, $0.bounds.maxY - onPage.y)
+                < hypot($1.bounds.maxX - onPage.x, $1.bounds.maxY - onPage.y) }
     }
 
     deinit {
@@ -1247,24 +1322,13 @@ final class FitWidthPDFView: PDFView {
         return self
     }
 
-    /// The box, in this view, of the mark whose note badge is under a point. PDFKit sets
-    /// the badge just off the mark's top-right corner and says nothing else about which
-    /// mark it belongs to, so the nearest corner of a mark with a note is taken as its own.
+    /// The box, in this view, of the mark whose shown note badge is under a point. A
+    /// hidden badge leaves the words under it to the page.
     func noteBadgeTarget(at point: CGPoint) -> CGRect? {
-        guard let pages = documentView?.subviews else { return nil }
-        let badge = pages.lazy.flatMap(\.subviews).first {
-            $0 is NSImageView && self.convert($0.frame, from: $0.superview).contains(point)
-        }
-        guard let badge else { return nil }
-        let frame = convert(badge.frame, from: badge.superview)
-        let corner = CGPoint(x: frame.minX, y: frame.minY)
-        guard let page = page(for: corner, nearest: true) else { return nil }
-        let onPage = convert(corner, to: page)
-        let mark = page.annotations
-            .filter { !($0.contents ?? "").isEmpty }
-            .min { hypot($0.bounds.maxX - onPage.x, $0.bounds.maxY - onPage.y)
-                < hypot($1.bounds.maxX - onPage.x, $1.bounds.maxY - onPage.y) }
-        return mark.map { convert($0.bounds, from: page) }
+        guard let badge = noteBadges.first(where: {
+            !$0.isHidden && convert($0.frame, from: $0.superview).contains(point)
+        }), let mark = badgeOwner(badge), let page = mark.page else { return nil }
+        return convert(mark.bounds, from: page)
     }
 
     override func keyDown(with event: NSEvent) {

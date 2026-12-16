@@ -6,9 +6,11 @@ import AppKit
 @MainActor
 final class NoteBadgeTests: XCTestCase {
 
-    /// A click on PDFKit's note badge reaches the reader as a click on the mark it belongs
-    /// to, rather than opening PDFKit's own popup.
-    func testClickingANoteBadgeIsAClickOnItsMark() throws {
+    /// A badge waits for the pointer: hidden while nothing points at its mark, it would
+    /// otherwise sit on the words after the mark. Pointed at, through its mark or itself,
+    /// a click on it reaches the reader as a click on that mark rather than opening
+    /// PDFKit's own popup.
+    func testANoteBadgeShowsForItsMarkAndAClickOnItIsAClickOnTheMark() throws {
         let document = PDFDocument()
         let page = PDFPage()
         document.insert(page, at: 0)
@@ -34,17 +36,33 @@ final class NoteBadgeTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
 
         let box = view.convert(near.bounds, from: page)
+        let farBox = view.convert(far.bounds, from: page)
+        func badgeBeside(_ box: CGRect) -> NSView? {
+            view.documentView?.subviews.flatMap(\.subviews).first {
+                $0 is NSImageView && view.convert($0.frame, from: $0.superview).minX >= box.maxX - 1
+                    && abs(view.convert($0.frame, from: $0.superview).minY - box.maxY) < 8
+            }
+        }
         // macOS 26's PDFKit, which the release runner has, puts no badge view beside a
         // noted mark here, so there is no popup to claim a click from. Where it does draw
         // one, as on macOS 27, the click has to land on the mark.
-        guard let badge = view.documentView?.subviews.flatMap(\.subviews).first(where: {
-            $0 is NSImageView && view.convert($0.frame, from: $0.superview).minX >= box.maxX - 1
-                && abs(view.convert($0.frame, from: $0.superview).minY - box.maxY) < 8
-        }) else {
+        guard let badge = badgeBeside(box), let farBadge = badgeBeside(farBox) else {
             throw XCTSkip("PDFKit drew no badge beside the noted mark on this macOS")
         }
         let frame = view.convert(badge.frame, from: badge.superview)
         let centre = CGPoint(x: frame.midX, y: frame.midY)
+        XCTAssertTrue(badge.isHidden && farBadge.isHidden, "badges start hidden")
+        XCTAssertFalse(view.hitTest(view.convert(centre, to: view.superview)) === view,
+                       "a hidden badge leaves the words under it to the page")
+
+        view.showNoteBadge(at: CGPoint(x: box.midX, y: box.midY))
+        XCTAssertFalse(badge.isHidden, "pointing at a mark shows its badge")
+        XCTAssertTrue(farBadge.isHidden, "and no other")
+        view.showNoteBadge(at: nil)
+        XCTAssertTrue(badge.isHidden, "the pointer leaving hides it again")
+
+        view.showNoteBadge(at: centre)
+        guard !badge.isHidden else { return XCTFail("pointing at the badge itself shows it") }
         XCTAssertNil(view.mark(at: centre), "the badge lies outside its mark")
         XCTAssertTrue(view.hitTest(view.convert(centre, to: view.superview)) === view)
 
