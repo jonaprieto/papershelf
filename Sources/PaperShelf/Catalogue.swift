@@ -67,6 +67,7 @@ struct ResultsPane: View {
     /// The inspector's width when the current divider drag began. Nil when nothing is
     /// being dragged.
     @State private var dragAnchor: CGFloat?
+    @State private var hoveredSplitStyle: UUID?
     /// Hides everything already decided, so what is left is what is still asking for a
     /// decision. A filter like any other, and it says so in the filter bar.
     /// Kept in step with the grid so the arrow keys can move by a row.
@@ -3300,8 +3301,8 @@ struct ResultsPane: View {
                         Circle().fill(style.swatch).frame(width: 19, height: 19)
                     }
                     .buttonStyle(.plain)
+                    .onHover { hoveredSplitStyle = $0 ? style.id : nil }
                     .accessibilityLabel(palette.meaning(for: style, scopes: scopes))
-                    .tip("Highlight as \(palette.meaning(for: style, scopes: scopes))")
                 }
                 NewHighlighterButton { style in
                     _ = annotator.highlightSelection(colour: style.nsColor)
@@ -3312,6 +3313,11 @@ struct ResultsPane: View {
             .padding(.vertical, Space.snug)
             .background(.regularMaterial, in: Capsule())
             .overlay(Capsule().strokeBorder(.separator.opacity(0.6)))
+            .overlay(alignment: .bottom) {
+                HoverLabel(text: palette.styles(for: scopes).first { $0.id == hoveredSplitStyle }
+                    .map { "Highlight as \(palette.meaning(for: $0, scopes: scopes))" })
+                    .offset(y: 28)
+            }
             .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
             .padding(.top, Space.roomy)
             .frame(maxWidth: .infinity, alignment: .top)

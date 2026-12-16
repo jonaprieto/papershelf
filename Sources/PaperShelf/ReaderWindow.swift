@@ -26,6 +26,7 @@ struct ReaderWindow: View {
     @State private var addingNote = false
     @State private var writingNote = false
     @State private var showsNotes = false
+    @State private var hoveredStyle: UUID?
     @State private var showingPalette = false
     @State private var passwordPurpose: PasswordSheet.Purpose?
     /// The row this file has in the library, made when it is opened. Opening records; it
@@ -470,7 +471,8 @@ struct ReaderWindow: View {
                         Circle().fill(Color(style.nsColor)).frame(width: 16, height: 16)
                     }
                     .buttonStyle(.plain)
-                    .help(palette.meaning(for: style.nsColor, scopes: currentMeaningScopes))
+                    .onHover { hoveredStyle = $0 ? style.id : nil }
+                    .accessibilityLabel(palette.meaning(for: style.nsColor, scopes: currentMeaningScopes))
                 }
                 NewHighlighterButton { style in
                     _ = annotator.highlightSelection(colour: style.nsColor)
@@ -503,6 +505,11 @@ struct ReaderWindow: View {
             .padding(.vertical, Space.snug)
             .background(.regularMaterial, in: Capsule())
             .overlay(Capsule().strokeBorder(.separator))
+            .overlay(alignment: .bottom) {
+                HoverLabel(text: currentStyles.first { $0.id == hoveredStyle }
+                    .map { palette.meaning(for: $0.nsColor, scopes: currentMeaningScopes) })
+                    .offset(y: 26)
+            }
             .padding(.top, Space.roomy)
             .frame(maxWidth: .infinity, alignment: .top)
             .transition(.opacity)

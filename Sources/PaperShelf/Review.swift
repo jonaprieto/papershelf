@@ -600,6 +600,7 @@ struct ReviewInspector: View {
         .padding(.vertical, Space.snug)
         .background(.regularMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(.separator.opacity(0.6)))
+        .overlay(alignment: .top) { HoverLabel(text: hoveredMeaning).offset(y: -24) }
         .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
     }
 
@@ -703,21 +704,11 @@ struct ReviewInspector: View {
     }
 
     /// What the colour under the pointer means, shown immediately above the bar.
-    @ViewBuilder
     private var meaningLabel: some View {
-        if let text = hoveredMeaning
+        HoverLabel(text: hoveredMeaning
             ?? (hoveringNote ? "Highlight and attach a note" : nil)
-            ?? (hoveringChatGPT ? "Ask ChatGPT about this passage" : nil) {
-            Text(text)
-                .font(Face.caption)
-                .lineLimit(1)
-                .padding(.horizontal, Space.step)
-                .padding(.vertical, Space.tight)
-                .fittedBackground(.regularMaterial, in: Capsule())
-                .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
-                .offset(y: -24)
-                .transition(.opacity)
-        }
+            ?? (hoveringChatGPT ? "Ask ChatGPT about this passage" : nil))
+            .offset(y: -24)
     }
 
     /// What Return in the name field does. Applying the rename there and then is what
@@ -1067,6 +1058,26 @@ enum PageFit: String, CaseIterable, Identifiable {
     }
 
     var label: String { command.title }
+}
+
+/// A colour's name or a button's purpose, shown the moment the pointer is on it. `.help`
+/// waits a second or two, too slow for a palette whose point is what each colour means.
+struct HoverLabel: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            Text(text)
+                .font(Face.caption)
+                .lineLimit(1)
+                .padding(.horizontal, Space.step)
+                .padding(.vertical, Space.tight)
+                .fittedBackground(.regularMaterial, in: Capsule())
+                .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+                .fixedSize()
+                .transition(.opacity)
+        }
+    }
 }
 
 final class FitWidthPDFView: PDFView {
