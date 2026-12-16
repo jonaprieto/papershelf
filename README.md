@@ -19,8 +19,9 @@ presentation mode on ⌃⌘F. Bookmarks, a table of contents, and find within th
 **Highlights that mean something.** Five highlighters with meanings you can rename,
 recolour and extend, scoped to one paper, a project, a folder or the whole library. Notes
 sit beside the passage they are about, can be dictated, and are written to a Markdown file
-beside the PDF. Marks made in Preview, Acrobat or any other app join the notes too, because
-the PDF's own annotations are the source of truth.
+beside the PDF. Each mark shows a short id, such as `#ilg0cs`, by which you and an
+assistant can name it. Marks made in Preview, Acrobat or any other app join the notes too,
+because the PDF's own annotations are the source of truth.
 
 **Finds what you half remember.** Full-text search across every paper, with a query
 language for title, author, abstract, text, folder, tag, year, pages and size. Scans can be

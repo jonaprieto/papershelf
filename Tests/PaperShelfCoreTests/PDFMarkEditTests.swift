@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import PDFKit
 @testable import PaperShelfCore
 
 final class PDFMarkEditTests: XCTestCase {
@@ -69,6 +70,29 @@ final class PDFMarkEditTests: XCTestCase {
         XCTAssertEqual(edited.id, second.id)
         XCTAssertEqual(edited.note, "revised")
         XCTAssertEqual(pdfMarks(in: pdf).map(\.note), ["original", "revised", "review"])
+    }
+
+    /// The six characters shown beside a note name the same mark the tools change, read
+    /// from the open document the way the app reads it.
+    func testTheShortIdShownForAMarkIsOneTheToolsTake() throws {
+        let made = try addPDFMark(to: pdf, page: 1, text: "used exactly once",
+                                  colour: .systemYellow, note: "the key rule")
+        try addPDFMark(to: pdf, page: 1, text: "Affine types", colour: .systemRed)
+        let document = try XCTUnwrap(PDFDocument(url: pdf))
+        let annotations = try XCTUnwrap(document.page(at: 0)).annotations
+            .filter { $0.type == "Highlight" }
+        let shown = annotations.compactMap(pdfMarkShortID(of:))
+        XCTAssertEqual(shown.count, 2)
+        XCTAssertTrue(shown.allSatisfy { $0.count == 6 }, "\(shown)")
+        XCTAssertNotEqual(shown[0], shown[1])
+        XCTAssertTrue(shown.contains(shortMarkID(made.id)))
+
+        let edited = try editPDFMark(in: pdf, id: "#" + shortMarkID(made.id).uppercased(),
+                                     note: "named by its short id")
+        XCTAssertEqual(edited.id, made.id)
+        XCTAssertEqual(pdfMarks(in: pdf).first { $0.id == made.id }?.note, "named by its short id")
+        try removePDFMark(from: pdf, id: shortMarkID(made.id))
+        XCTAssertFalse(pdfMarks(in: pdf).contains { $0.id == made.id })
     }
 
     func testTextThatIsMissingOrRepeatedIsRefused() throws {

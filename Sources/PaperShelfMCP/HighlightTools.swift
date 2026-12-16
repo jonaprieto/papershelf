@@ -348,7 +348,7 @@ let highlightWriteTools: [Tool] = [
         inputSchema: [
             "type": "object",
             "properties": markDocumentProperties.merging([
-                "id": ["type": "string", "description": "A mark id from list_highlights."],
+                "id": ["type": "string", "description": "A mark's id or short_id from list_highlights."],
                 "note": ["type": "string"],
                 "style_id": ["type": "string"],
                 "color": ["type": "string", "description": "Six-digit hex, for example #FFCC00"],
@@ -377,7 +377,7 @@ let highlightWriteTools: [Tool] = [
         inputSchema: [
             "type": "object",
             "properties": markDocumentProperties.merging([
-                "id": ["type": "string", "description": "A mark id from list_highlights."],
+                "id": ["type": "string", "description": "A mark's id or short_id from list_highlights."],
             ]) { first, _ in first },
             "required": ["id"],
         ],

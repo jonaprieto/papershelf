@@ -123,6 +123,8 @@ final class Annotator {
         var author: String { annotation.userName ?? "" }
         /// The number printed on the page, which PDFKit reads from the document's labels.
         var pageLabel: String { annotation.page?.label ?? "" }
+        /// What the tools and a conversation call this mark; nil for a kind they do not list.
+        var shortID: String? { pdfMarkShortID(of: annotation) }
 
         init(id: UUID = UUID(), page: Int, kind: String, quoted: String, note: String,
              colour: NSColor, timestamp: Date? = nil, annotation: PDFAnnotation) {

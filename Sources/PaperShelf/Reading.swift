@@ -101,6 +101,15 @@ struct MarkRow: View {
                     .fixedSize()
 
                 Spacer(minLength: Space.snug)
+
+                if let shortID = mark.shortID {
+                    Text("#\(shortID)")
+                        .font(Face.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                        .tip("Name this mark in a conversation by its id")
+                        .accessibilityLabel("Mark id \(shortID)")
+                }
             }
 
             if !mark.quoted.isEmpty {

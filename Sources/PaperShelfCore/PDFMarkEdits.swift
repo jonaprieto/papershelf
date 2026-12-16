@@ -14,27 +14,51 @@ public struct PDFMarkError: Error, CustomStringConvertible {
 /// or colour change leaves alone: the page, the kind, and where the mark sits. Two marks
 /// stacked exactly on top of each other get a counter so they stay apart.
 func editableMarks(in document: PDFDocument) -> [(page: PDFPage, number: Int, annotation: PDFAnnotation, id: String)] {
-    let wanted: Set<String> = ["Highlight", "Underline", "StrikeOut", "Text"]
-    var found: [(PDFPage, Int, PDFAnnotation, String)] = []
-    var seen: [String: Int] = [:]
-    for index in 0..<document.pageCount {
-        guard let page = document.page(at: index) else { continue }
-        for annotation in page.annotations {
-            guard let type = annotation.type, wanted.contains(type) else { continue }
-            let box = annotation.bounds
-            // A tenth of a point is finer than any two real marks differ by, and coarser
-            // than the rounding a rewrite puts into the stored numbers.
-            let key = "\(index + 1)|\(type)|" + [box.minX, box.minY, box.width, box.height]
-                .map { String(format: "%.1f", $0) }.joined(separator: ",")
-            var hash: UInt64 = 0xcbf29ce484222325
-            for byte in key.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
-            var id = "\(index + 1)-" + String(hash, radix: 36)
-            seen[id, default: 0] += 1
-            if let count = seen[id], count > 1 { id += "-\(count)" }
-            found.append((page, index + 1, annotation, id))
-        }
+    (0..<document.pageCount).flatMap { index -> [(page: PDFPage, number: Int, annotation: PDFAnnotation, id: String)] in
+        guard let page = document.page(at: index) else { return [] }
+        return markIDs(on: page, number: index + 1).map { (page, index + 1, $0.annotation, $0.id) }
     }
-    return found
+}
+
+/// One page's share of `editableMarks`. An id names its page, so two pages never collide
+/// and the counter for stacked marks only has to look at the page the mark is on.
+private func markIDs(on page: PDFPage, number: Int) -> [(annotation: PDFAnnotation, id: String)] {
+    let wanted: Set<String> = ["Highlight", "Underline", "StrikeOut", "Text"]
+    var seen: [String: Int] = [:]
+    return page.annotations.compactMap { annotation in
+        guard let type = annotation.type, wanted.contains(type) else { return nil }
+        let box = annotation.bounds
+        // A tenth of a point is finer than any two real marks differ by, and coarser
+        // than the rounding a rewrite puts into the stored numbers.
+        let key = "\(number)|\(type)|" + [box.minX, box.minY, box.width, box.height]
+            .map { String(format: "%.1f", $0) }.joined(separator: ",")
+        var id = "\(number)-" + String(fnv1a(key), radix: 36)
+        seen[id, default: 0] += 1
+        if let count = seen[id], count > 1 { id += "-\(count)" }
+        return (annotation, id)
+    }
+}
+
+private func fnv1a(_ text: String) -> UInt64 {
+    var hash: UInt64 = 0xcbf29ce484222325
+    for byte in text.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
+    return hash
+}
+
+/// Six characters a person can say in a conversation about a mark, worked out from its
+/// full id so the app and the tools agree on it without storing anything in the PDF.
+public func shortMarkID(_ id: String) -> String {
+    let digits = String(fnv1a(id) % 2_176_782_336, radix: 36)
+    return String(repeating: "0", count: 6 - digits.count) + digits
+}
+
+/// The short id of a mark in an open document, or nil for a kind of mark the tools do
+/// not list.
+public func pdfMarkShortID(of annotation: PDFAnnotation) -> String? {
+    guard let page = annotation.page, let document = page.document else { return nil }
+    return markIDs(on: page, number: document.index(for: page) + 1)
+        .first { $0.annotation === annotation }
+        .map { shortMarkID($0.id) }
 }
 
 /// Highlights, underlines or strikes out `text` on one page and writes the file.
@@ -104,7 +128,14 @@ private func openForMarking(_ url: URL) throws -> PDFDocument {
 
 private func mark(_ id: String, in document: PDFDocument) throws
     -> (page: PDFPage, number: Int, annotation: PDFAnnotation, id: String) {
-    guard let found = editableMarks(in: document).first(where: { $0.id == id }) else {
+    let marks = editableMarks(in: document)
+    if let found = marks.first(where: { $0.id == id }) { return found }
+    let short = (id.hasPrefix("#") ? String(id.dropFirst()) : id).lowercased()
+    let named = marks.filter { shortMarkID($0.id) == short }
+    guard named.count < 2 else {
+        throw PDFMarkError("more than one mark has the short id \(short); use its full id from list_highlights")
+    }
+    guard let found = named.first else {
         throw PDFMarkError("no mark with id \(id); call list_highlights for current ids")
     }
     return found
