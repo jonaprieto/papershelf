@@ -228,6 +228,7 @@ struct MarkRow: View {
         .onHover { hovering = $0 }
         .onTapGesture(count: 2) { editing = true }
         .onTapGesture(perform: jump)
+        .contextMenu { contextActions }
         // Opened from the pencil or from E in the rail, the editor starts on the note as
         // it stands and takes the keys, so typing begins without a click.
         .onChange(of: editing, initial: true) { _, isEditing in
@@ -255,6 +256,34 @@ struct MarkRow: View {
     private func startReply() {
         replying = true
         if editing { text = "" } else { editing = true }
+    }
+
+    @ViewBuilder
+    private var contextActions: some View {
+        if !mark.note.isEmpty {
+            Button("Copy note") { copyToPasteboard(mark.note) }
+        }
+        if !mark.quoted.isEmpty {
+            Button("Copy passage") { copyToPasteboard(mark.quoted) }
+        }
+        if let shortID = mark.shortID {
+            Button("Copy id #\(shortID)") { copyToPasteboard("#" + shortID) }
+        }
+        Divider()
+        Button(mark.note.isEmpty ? "Add a note" : "Edit note") { editing = true }
+        if !mark.note.isEmpty {
+            Button("Reply", action: startReply)
+        }
+        if ChatGPTHandoff.isInstalled, !mark.quoted.isEmpty || !mark.note.isEmpty {
+            if prefs.offerChatGPT {
+                Button("Open in ChatGPT") { ChatGPTHandoff.open(handoffPrompt) }
+            }
+            if prefs.offerChatGPTCopy {
+                Button("Copy for ChatGPT") { ChatGPTHandoff.copy(handoffPrompt) }
+            }
+        }
+        Divider()
+        Button("Delete mark", role: .destructive, action: remove)
     }
 
     /// Edit, delete and the handoff, on the row being worked on only. Three icons on every
