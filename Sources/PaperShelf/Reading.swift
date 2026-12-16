@@ -29,6 +29,8 @@ struct MarkRow: View {
     /// Owned by the rail, so E there can open the editor on whichever row is selected.
     @Binding var editing: Bool
     @State private var hovering = false
+    /// The editor is open on a reply rather than on the note itself.
+    @State private var replying = false
     @FocusState private var editorFocused: Bool
     /// Hovered, selected, or being written on: any of the three means the row is the one
     /// being worked on.
@@ -125,12 +127,30 @@ struct MarkRow: View {
                     .background(colour.opacity(0.42), in: RoundedRectangle(cornerRadius: Metric.card))
             }
 
-            if !mark.note.isEmpty && !editing {
-                Text(mark.note)
-                    .font(Face.body)
-                    .foregroundStyle(.primary)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
+            if !mark.note.isEmpty && (!editing || replying) {
+                let thread = noteThread(mark.note)
+                if !thread.note.isEmpty {
+                    Text(thread.note)
+                        .font(Face.body)
+                        .foregroundStyle(.primary)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(Array(thread.replies.enumerated()), id: \.offset) { _, reply in
+                    VStack(alignment: .leading, spacing: Space.hair) {
+                        Text(reply.author.isEmpty ? reply.date : "\(reply.author) \u{00B7} \(reply.date)")
+                            .font(Face.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Text(reply.text)
+                            .font(Face.body)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.leading, Space.step)
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(Color.secondary.opacity(0.35)).frame(width: 2)
+                    }
+                }
             }
 
             // Where and when, on one quiet line under the note. Stacked at the top right
@@ -153,6 +173,9 @@ struct MarkRow: View {
             }
 
             if editing {
+                if replying {
+                    Text("Reply").font(Face.caption).foregroundStyle(.secondary)
+                }
                 // A TextEditor sized by a hidden copy of the note, not a vertical TextField:
                 // in a List row the field stayed one line tall, so a note longer than a line
                 // was cut off at the right edge while it was being edited.
@@ -181,10 +204,11 @@ struct MarkRow: View {
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Metric.card))
                 .overlay(RoundedRectangle(cornerRadius: Metric.card).stroke(Color(nsColor: .separatorColor)))
                 HStack {
-                    Button("Save", action: commit)
+                    Button(replying ? "Reply" : "Save", action: commit)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                        .tip("Keep this note (\u{21E7}\u{21A9})")
+                        .tip(replying ? "Add this reply under the note (\u{21E7}\u{21A9})"
+                             : "Keep this note (\u{21E7}\u{21A9})")
                     Button("Cancel") { editing = false }.controlSize(.small)
                 }
             }
@@ -199,21 +223,37 @@ struct MarkRow: View {
         .accessibilityAction(named: mark.note.isEmpty ? "Add a note" : "Edit the note") {
             editing = true
         }
+        .accessibilityAction(named: "Reply to the note", startReply)
         .accessibilityAction(named: "Delete the mark", remove)
         .onHover { hovering = $0 }
         .onTapGesture(perform: jump)
         // Opened from the pencil or from E in the rail, the editor starts on the note as
         // it stands and takes the keys, so typing begins without a click.
         .onChange(of: editing, initial: true) { _, isEditing in
-            guard isEditing else { return }
-            text = mark.note
+            guard isEditing else {
+                replying = false
+                return
+            }
+            text = replying ? "" : mark.note
             DispatchQueue.main.async { editorFocused = true }
         }
     }
 
     private func commit() {
-        save(text)
+        if replying {
+            let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !reply.isEmpty {
+                save(appendingReply(reply, by: prefs.signature, at: Date(), to: mark.note))
+            }
+        } else {
+            save(text)
+        }
         editing = false
+    }
+
+    private func startReply() {
+        replying = true
+        if editing { text = "" } else { editing = true }
     }
 
     /// Edit, delete and the handoff, on the row being worked on only. Three icons on every
@@ -247,6 +287,15 @@ struct MarkRow: View {
             .accessibilityLabel("Send the mark on page \(mark.page) to ChatGPT")
             .tip("Send this passage to ChatGPT. Open starts a new conversation; "
                  + "copy is for one you already have going.")
+        }
+        if !mark.note.isEmpty {
+            Button(action: startReply) {
+                Image(systemName: "arrowshape.turn.up.left")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .tip("Reply to this note")
+            .accessibilityLabel("Reply to the note on page \(mark.page)")
         }
         Button {
             editing.toggle()
