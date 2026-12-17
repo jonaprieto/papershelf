@@ -14,7 +14,12 @@ import PaperShelfCore
 @Observable
 final class Annotator {
     private static let readers = NSHashTable<Annotator>.weakObjects()
-    private(set) var marks: [Mark] = []
+    private(set) var marks: [Mark] = [] {
+        didSet { shortIDs = pdfMarkShortIDs(on: marks.compactMap(\.annotation.page)) }
+    }
+    /// What the tools and a conversation call each mark, by its annotation. Missing for a
+    /// kind of mark the tools do not list.
+    private(set) var shortIDs: [ObjectIdentifier: String] = [:]
     /// What ⌘Z would take back, most recent last.
     ///
     /// Per document and per reader: the stack is dropped when another file is attached,
@@ -123,8 +128,6 @@ final class Annotator {
         var author: String { annotation.userName ?? "" }
         /// The number printed on the page, which PDFKit reads from the document's labels.
         var pageLabel: String { annotation.page?.label ?? "" }
-        /// What the tools and a conversation call this mark; nil for a kind they do not list.
-        var shortID: String? { pdfMarkShortID(of: annotation) }
 
         init(id: UUID = UUID(), page: Int, kind: String, quoted: String, note: String,
              colour: NSColor, timestamp: Date? = nil, annotation: PDFAnnotation) {

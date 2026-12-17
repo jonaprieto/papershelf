@@ -13,6 +13,9 @@ extension Notification.Name {
 /// One highlight or note, in the rail beside the page.
 struct MarkRow: View {
     let mark: Annotator.Mark
+    /// What a conversation calls it, unique in its document. Nil for a kind of mark the
+    /// tools do not list.
+    let shortID: String?
     /// Where it stands among the marks listed, as "10/23".
     let position: String
     let isSelected: Bool
@@ -104,7 +107,7 @@ struct MarkRow: View {
 
                 Spacer(minLength: Space.snug)
 
-                if let shortID = mark.shortID {
+                if let shortID {
                     Text("#\(shortID)")
                         .font(Face.caption.monospaced())
                         .foregroundStyle(.secondary)
@@ -266,7 +269,7 @@ struct MarkRow: View {
         if !mark.quoted.isEmpty {
             Button("Copy passage") { copyToPasteboard(mark.quoted) }
         }
-        if let shortID = mark.shortID {
+        if let shortID {
             Button("Copy id #\(shortID)") { copyToPasteboard("#" + shortID) }
         }
         Divider()
@@ -748,6 +751,7 @@ struct NotesRail: View {
     private func row(for mark: Annotator.Mark, position: String) -> some View {
         MarkRow(
             mark: mark,
+            shortID: live.shortIDs[ObjectIdentifier(mark.annotation)],
             position: position,
             isSelected: live.selectedMark == mark.id,
             jump: {

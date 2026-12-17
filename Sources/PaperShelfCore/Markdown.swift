@@ -352,6 +352,9 @@ public struct PDFMark: Sendable, Equatable {
     /// What `editPDFMark` and `removePDFMark` take to find this mark again. Empty on a
     /// mark built by hand rather than read from a file.
     public var id: String
+    /// The id a person names this mark by, as the app shows it: see `shortMarkIDs`.
+    /// Empty where `id` is.
+    public var shortID: String
     /// When the mark was last made or changed, as the PDF records it. Marks from some
     /// other apps carry no date.
     public var modified: Date?
@@ -359,8 +362,10 @@ public struct PDFMark: Sendable, Equatable {
     public var author: String
 
     public init(page: Int, kind: String, quoted: String, note: String, colour: String = "",
-                id: String = "", modified: Date? = nil, author: String = "") {
+                id: String = "", shortID: String = "", modified: Date? = nil,
+                author: String = "") {
         self.id = id
+        self.shortID = shortID
         self.author = author
         self.modified = modified
         self.page = page
@@ -416,7 +421,9 @@ public func pdfMarks(in url: URL, passwords: [String] = []) -> [PDFMark] {
     if document.isLocked {
         for password in passwords where document.unlock(withPassword: password) { break }
     }
-    return editableMarks(in: document).compactMap { found in
+    let marks = editableMarks(in: document)
+    let shortIDs = shortMarkIDs(for: marks.map(\.id))
+    return zip(marks, shortIDs).compactMap { found, shortID in
         let annotation = found.annotation
         let quoted = annotation.type == "Text" ? "" : quotedText(of: annotation, on: found.page)
         let note = annotation.contents ?? ""
@@ -424,7 +431,7 @@ public func pdfMarks(in url: URL, passwords: [String] = []) -> [PDFMark] {
         return PDFMark(page: found.number, kind: (annotation.type ?? "").lowercased(),
                        quoted: quoted, note: note,
                        colour: annotationColour(annotation.color), id: found.id,
-                       modified: annotation.modificationDate,
+                       shortID: shortID, modified: annotation.modificationDate,
                        author: annotation.userName ?? "")
     }
 }

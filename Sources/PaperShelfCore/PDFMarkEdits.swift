@@ -45,20 +45,54 @@ private func fnv1a(_ text: String) -> UInt64 {
     return hash
 }
 
-/// Six characters a person can say in a conversation about a mark, worked out from its
-/// full id so the app and the tools agree on it without storing anything in the PDF.
-public func shortMarkID(_ id: String) -> String {
-    let digits = String(fnv1a(id) % 2_176_782_336, radix: 36)
-    return String(repeating: "0", count: 6 - digits.count) + digits
+/// A mark's full id hashed into thirteen base-36 characters. A short id is its tail.
+private func markCode(_ id: String) -> String {
+    let digits = String(fnv1a(id), radix: 36)
+    return String(repeating: "0", count: 13 - digits.count) + digits
 }
 
-/// The short id of a mark in an open document, or nil for a kind of mark the tools do
-/// not list.
-public func pdfMarkShortID(of annotation: PDFAnnotation) -> String? {
-    guard let page = annotation.page, let document = page.document else { return nil }
-    return markIDs(on: page, number: document.index(for: page) + 1)
-        .first { $0.annotation === annotation }
-        .map { shortMarkID($0.id) }
+/// What a person can say in a conversation about each of these marks, worked out from
+/// their full ids so the app and the tools agree without storing anything in the PDF.
+///
+/// Six characters, and more only where two marks of the same document would share six:
+/// those take characters from further up the hash until they differ, the way git shortens
+/// a commit. No short id is the tail of another, so each names one mark, and a mark's id
+/// only ever grows, which keeps a name already used in a conversation from moving to
+/// another mark. Two full ids with one hash, which nothing short of chance at one in 2^64
+/// makes, are told apart by their full ids.
+func shortMarkIDs(for ids: [String]) -> [String] {
+    let codes = ids.map(markCode)
+    var short = codes.map { String($0.suffix(6)) }
+    func clashing(_ indices: some Sequence<Int>) -> [Int] {
+        Dictionary(grouping: indices) { short[$0] }.values.filter { $0.count > 1 }.flatMap { $0 }
+    }
+    var open = clashing(codes.indices)
+    var length = 6
+    while !open.isEmpty, length < 13 {
+        length += 1
+        for index in open { short[index] = String(codes[index].suffix(length)) }
+        open = clashing(open)
+    }
+    for index in open { short[index] = ids[index] }
+    return short
+}
+
+/// Each listed mark's short id in a document, keyed by full id.
+private func shortMarkIDs(in document: PDFDocument) -> [String: String] {
+    let ids = editableMarks(in: document).map(\.id)
+    return Dictionary(uniqueKeysWithValues: zip(ids, shortMarkIDs(for: ids)))
+}
+
+/// The short ids of the listed marks on these pages, by annotation. Given every page that
+/// carries a mark, these are the ids the tools read from the file.
+public func pdfMarkShortIDs(on pages: [PDFPage]) -> [ObjectIdentifier: String] {
+    var seen = Set<ObjectIdentifier>()
+    let marks = pages.filter { seen.insert(ObjectIdentifier($0)).inserted }
+        .compactMap { page in page.document.map { (page, $0.index(for: page) + 1) } }
+        .sorted { $0.1 < $1.1 }
+        .flatMap { markIDs(on: $0.0, number: $0.1) }
+    return Dictionary(uniqueKeysWithValues: zip(marks.map { ObjectIdentifier($0.annotation) },
+                                                shortMarkIDs(for: marks.map(\.id))))
 }
 
 /// Highlights, underlines or strikes out `text` on one page and writes the file.
@@ -108,7 +142,7 @@ public func editPDFMark(in url: URL, id: String, note: String? = nil,
 public func removePDFMark(from url: URL, id: String) throws -> PDFMark {
     let document = try openForMarking(url)
     let found = try mark(id, in: document)
-    let before = pdfMark(found)
+    let before = pdfMark(found, shortID: shortMarkIDs(in: document)[found.id] ?? "")
     found.page.removeAnnotation(found.annotation)
     try rewrite(document, to: url)
     return before
@@ -131,9 +165,12 @@ private func mark(_ id: String, in document: PDFDocument) throws
     let marks = editableMarks(in: document)
     if let found = marks.first(where: { $0.id == id }) { return found }
     let short = (id.hasPrefix("#") ? String(id.dropFirst()) : id).lowercased()
-    let named = marks.filter { shortMarkID($0.id) == short }
+    let named = short.count < 6 ? [] : marks.filter { markCode($0.id).hasSuffix(short) }
     guard named.count < 2 else {
-        throw PDFMarkError("more than one mark has the short id \(short); use its full id from list_highlights")
+        let shown = shortMarkIDs(in: document)
+        throw PDFMarkError("#\(short) names \(named.count) marks now: "
+            + named.map { "#" + (shown[$0.id] ?? $0.id) }.joined(separator: ", ")
+            + "; use one of those")
     }
     guard let found = named.first else {
         throw PDFMarkError("no mark with id \(id); call list_highlights for current ids")
@@ -141,12 +178,13 @@ private func mark(_ id: String, in document: PDFDocument) throws
     return found
 }
 
-private func pdfMark(_ found: (page: PDFPage, number: Int, annotation: PDFAnnotation, id: String)) -> PDFMark {
+private func pdfMark(_ found: (page: PDFPage, number: Int, annotation: PDFAnnotation, id: String),
+                     shortID: String) -> PDFMark {
     let annotation = found.annotation
     return PDFMark(page: found.number, kind: (annotation.type ?? "").lowercased(),
                    quoted: annotation.type == "Text" ? "" : quotedText(of: annotation, on: found.page),
                    note: annotation.contents ?? "", colour: annotationColour(annotation.color),
-                   id: found.id, modified: annotation.modificationDate,
+                   id: found.id, shortID: shortID, modified: annotation.modificationDate,
                    author: annotation.userName ?? "")
 }
 
@@ -157,7 +195,7 @@ private func reread(_ url: URL, matching annotation: PDFAnnotation,
     guard let id = editableMarks(in: original).first(where: { $0.annotation === annotation })?.id
     else { throw PDFMarkError("the mark did not read back") }
     guard let document = PDFDocument(url: url) else { throw PDFMarkError("the file did not read back") }
-    return pdfMark(try mark(id, in: document))
+    return pdfMark(try mark(id, in: document), shortID: shortMarkIDs(in: document)[id] ?? "")
 }
 
 /// Same temporary-file-then-replace write as the reader's own saves, so an interrupted

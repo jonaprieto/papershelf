@@ -293,8 +293,9 @@ let folderTools: [Tool] = [
             + "Save its revision and pass it back as since_revision on the next call to "
             + "learn whether highlights, notes, or profile settings need to be pulled. "
             + "Each mark also includes its stored color when the PDF provides one, and "
-            + "an id that update_highlight and remove_highlight take, a short_id of six "
-            + "characters that PaperShelf shows beside the mark and those tools also take, "
+            + "an id that update_highlight and remove_highlight take, a short_id of six or "
+            + "more characters, unique in the document, that PaperShelf shows beside the "
+            + "mark and those tools also take, "
             + "so a person can name a mark as #short_id, its meaning from the "
             + "highlight profile (Note when no highlighter matches its colour), its author "
             + "when the PDF records one, and modified_at, when it was made or last changed.",
@@ -374,7 +375,7 @@ let folderTools: [Tool] = [
                 var line = "p.\(mark.page) [\(mark.kind)\(mark.colour.isEmpty ? "" : " \(mark.colour)")] "
                     + markMeaning(mark.colour, scopeKey: scopeKey)
                 if !mark.author.isEmpty { line += ", by \(mark.author)" }
-                line += ", id \(mark.id) (#\(shortMarkID(mark.id)))"
+                line += ", id \(mark.id) (#\(mark.shortID))"
                 if let modified = mark.modified {
                     line += ", " + ISO8601DateFormatter().string(from: modified)
                 }
@@ -467,7 +468,7 @@ let folderTools: [Tool] = [
 
 /// One mark as every highlight tool reports it, named in the scope it is read in.
 func markRow(_ mark: PDFMark, scopeKey: String) -> [String: Any] {
-    var row: [String: Any] = ["id": mark.id, "short_id": shortMarkID(mark.id),
+    var row: [String: Any] = ["id": mark.id, "short_id": mark.shortID,
                               "page": mark.page, "kind": mark.kind,
                               "meaning": markMeaning(mark.colour, scopeKey: scopeKey)]
     if !mark.author.isEmpty { row["author"] = mark.author }

@@ -79,20 +79,50 @@ final class PDFMarkEditTests: XCTestCase {
                                   colour: .systemYellow, note: "the key rule")
         try addPDFMark(to: pdf, page: 1, text: "Affine types", colour: .systemRed)
         let document = try XCTUnwrap(PDFDocument(url: pdf))
-        let annotations = try XCTUnwrap(document.page(at: 0)).annotations
-            .filter { $0.type == "Highlight" }
-        let shown = annotations.compactMap(pdfMarkShortID(of:))
+        let page = try XCTUnwrap(document.page(at: 0))
+        let shown = pdfMarkShortIDs(on: [page, page])
         XCTAssertEqual(shown.count, 2)
-        XCTAssertTrue(shown.allSatisfy { $0.count == 6 }, "\(shown)")
-        XCTAssertNotEqual(shown[0], shown[1])
-        XCTAssertTrue(shown.contains(shortMarkID(made.id)))
+        XCTAssertTrue(shown.values.allSatisfy { $0.count == 6 }, "\(shown)")
+        XCTAssertEqual(Set(shown.values).count, 2)
+        XCTAssertEqual(made.shortID.count, 6)
+        XCTAssertEqual(pdfMarks(in: pdf).first { $0.id == made.id }?.shortID, made.shortID)
+        XCTAssertTrue(shown.values.contains(made.shortID))
 
-        let edited = try editPDFMark(in: pdf, id: "#" + shortMarkID(made.id).uppercased(),
+        let edited = try editPDFMark(in: pdf, id: "#" + made.shortID.uppercased(),
                                      note: "named by its short id")
         XCTAssertEqual(edited.id, made.id)
+        XCTAssertEqual(edited.shortID, made.shortID)
         XCTAssertEqual(pdfMarks(in: pdf).first { $0.id == made.id }?.note, "named by its short id")
-        try removePDFMark(from: pdf, id: shortMarkID(made.id))
+        try removePDFMark(from: pdf, id: made.shortID)
         XCTAssertFalse(pdfMarks(in: pdf).contains { $0.id == made.id })
+    }
+
+    /// Two marks whose six characters clash, a pair found by searching boxes on page one,
+    /// each show a longer id ending in those six. The six alone are refused, naming both,
+    /// rather than taken to mean either.
+    func testMarksThatWouldShareAShortIdEachGetALongerOne() throws {
+        let document = try XCTUnwrap(PDFDocument(url: pdf))
+        let page = try XCTUnwrap(document.page(at: 0))
+        for (x, y, note) in [(149.0, 613.0, "first"), (168.0, 145.0, "second")] {
+            let mark = PDFAnnotation(bounds: CGRect(x: x, y: y, width: 40, height: 10),
+                                     forType: .highlight, withProperties: nil)
+            mark.contents = note
+            page.addAnnotation(mark)
+        }
+        let live = pdfMarkShortIDs(on: [page])
+        XCTAssertTrue(document.write(to: pdf))
+
+        let marks = pdfMarks(in: pdf)
+        XCTAssertEqual(marks.first { $0.note == "first" }?.shortID, "ko523er")
+        XCTAssertEqual(marks.first { $0.note == "second" }?.shortID, "qo523er")
+        XCTAssertEqual(Set(live.values), ["ko523er", "qo523er"], "the app shows what the tools take")
+
+        XCTAssertThrowsError(try editPDFMark(in: pdf, id: "#o523er", note: "either")) { error in
+            XCTAssertTrue("\(error)".contains("#ko523er, #qo523er"), "\(error)")
+        }
+        let edited = try editPDFMark(in: pdf, id: "#qo523er", note: "the second, renamed")
+        XCTAssertEqual(edited.shortID, "qo523er")
+        XCTAssertEqual(pdfMarks(in: pdf).map(\.note).sorted(), ["first", "the second, renamed"])
     }
 
     func testTextThatIsMissingOrRepeatedIsRefused() throws {
