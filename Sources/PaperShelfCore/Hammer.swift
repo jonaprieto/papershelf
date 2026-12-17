@@ -790,6 +790,10 @@ public func libraryItem(for job: Job, options: Options) -> Item {
 
 private let fm = FileManager.default
 
+private func isSymbolicLink(_ url: URL) -> Bool {
+    (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
+}
+
 private func isDirectory(_ url: URL) -> Bool {
     var dir: ObjCBool = false
     return fm.fileExists(atPath: url.path, isDirectory: &dir) && dir.boolValue
@@ -832,15 +836,20 @@ public func collectJobs(
     let skipPath = backup.customLocation?.resolvingSymlinksInPath().path
     let lock = NSLock()
     var jobs: [Job] = []
-    var seen = Set<String>()
+    var recorded: [String: Int] = [:]
 
     // Caller holds `lock`. `pathComponents` and `standardizedFileURL` both allocate, so
     // neither belongs on the per-file path: the walk already skips backup directories,
     // and entries come straight from `contentsOfDirectory` already standardized.
     func record(root: URL, file: URL) {
         guard file.pathExtension.lowercased() == "pdf" else { return }
-        guard seen.insert(file.path).inserted else { return }
-        jobs.append(Job(root: root, file: file))
+        let job = Job(root: root, file: file)
+        guard let earlier = recorded[job.key] else {
+            recorded[job.key] = jobs.count
+            jobs.append(job)
+            return
+        }
+        if isSymbolicLink(jobs[earlier].file), !isSymbolicLink(file) { jobs[earlier] = job }
     }
 
     var frontier: [PendingDirectory] = []

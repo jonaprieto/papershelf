@@ -51,4 +51,12 @@ final class CacheTests: XCTestCase {
         clearRunCache()
         XCTAssertNil(loadRunCache(matching: "sources-A"))
     }
+
+    /// A cache that lists one paper twice was written by a walk that took a link to a paper
+    /// for a second paper. The shelf cannot hold one key twice, so it is not shown.
+    func testACacheListingOnePaperTwiceIsNotShown() {
+        saveRunCache(RunCache(fingerprint: "sources-A", items: sample() + sample()))
+        defer { clearRunCache() }
+        XCTAssertNil(loadRunCache(matching: "sources-A"))
+    }
 }

@@ -33,13 +33,15 @@ public func saveRunCache(_ cache: RunCache) {
     try? data.write(to: url, options: .atomic)
 }
 
-/// Reads the cache back, if it matches the sources being asked about.
+/// Reads the cache back, if it matches the sources being asked about and lists each paper
+/// once: the shelf cannot hold a key twice.
 public func loadRunCache(matching fingerprint: String) -> RunCache? {
     guard let url = runCacheURL(), let data = try? Data(contentsOf: url) else { return nil }
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
     guard let cache = try? decoder.decode(RunCache.self, from: data),
-          cache.fingerprint == fingerprint else { return nil }
+          cache.fingerprint == fingerprint,
+          Set(cache.items.map(\.key)).count == cache.items.count else { return nil }
     return cache
 }
 

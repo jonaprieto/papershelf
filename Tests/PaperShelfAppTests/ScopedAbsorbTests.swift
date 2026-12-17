@@ -140,6 +140,25 @@ final class ScopedAbsorbTests: XCTestCase {
                        "papers the scoped walk never looked at vanished from a cached shelf")
     }
 
+    /// A link in the source to one of its papers, as a LaTeX project keeps beside its build
+    /// output. A launch that put the cached shelf on screen and walked the disk behind it
+    /// stopped the app, because the walk had listed the paper twice under one key.
+    func testALinkToAPaperPutsItOnTheShelfOnce() async throws {
+        try fm.createSymbolicLink(atPath: source.appendingPathComponent("READ-ME.pdf").path,
+                                  withDestinationPath: "archive/one.pdf")
+        let scanned = try await scannedRunner()
+        saveRunCache(RunCache(fingerprint: "linked", items: scanned.results))
+        let runner = Runner()
+        XCTAssertTrue(runner.showCached(fingerprint: "linked"))
+        try makePDF(at: source.appendingPathComponent("inbox/four.pdf"), password: nil)
+        await runner.absorbChanges(roots: [source], options: options, fingerprint: "linked")
+        XCTAssertEqual(runner.results.count, 4)
+
+        saveRunCache(RunCache(fingerprint: "linked", items: scanned.results + [scanned.results[0]]))
+        XCTAssertFalse(Runner().showCached(fingerprint: "linked"),
+                       "a cache listing a paper twice reached the shelf")
+    }
+
     /// A launch in the list puts last run's plan on screen and walks the sources behind it.
     /// When the walk finds the disk unchanged, the shelf is current: it stops saying it is
     /// cached, and the next change is walked where it happened rather than everywhere.

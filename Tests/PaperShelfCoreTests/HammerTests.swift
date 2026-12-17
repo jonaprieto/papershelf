@@ -89,6 +89,26 @@ final class HammerTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: pdf.path))
     }
 
+    /// A link to a paper elsewhere in the source is that paper, not a second one. The shelf
+    /// keys a paper by its resolved path, so listing both put one key on the shelf twice,
+    /// and the next look at the disk stopped the app on it.
+    func testALinkToAPaperInTheSourceIsWalkedAsThatPaper() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(scratchName("pdfnorm-link"))
+        defer { try? fm.removeItem(at: root) }
+        let output = root.appendingPathComponent("draft/output")
+        try fm.createDirectory(at: output, withIntermediateDirectories: true)
+        let pdf = output.appendingPathComponent("paper.pdf")
+        try makePDF(at: pdf, password: nil)
+        try fm.createSymbolicLink(atPath: root.appendingPathComponent("READ-ME.pdf").path,
+                                  withDestinationPath: "draft/output/paper.pdf")
+
+        let jobs = collectJobs(roots: [root], recursive: true)
+        XCTAssertEqual(jobs.count, 1, "\(jobs.map(\.file.path))")
+        XCTAssertEqual(jobs.first?.file.lastPathComponent, "paper.pdf",
+                       "the paper is where it is, not where a link to it is")
+    }
+
     func testPasswordIsRemoved() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(scratchName("pdfnorm"))
