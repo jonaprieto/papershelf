@@ -4,6 +4,16 @@ All notable changes to PaperShelf are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are plain semantic
 numbers rather than dates.
 
+## [1.23.1] - 2026-12-16
+
+### Fixed
+
+- Two marks in one PDF no longer share a short id. Where six characters would name both,
+  each shows a longer id ending in those six, and the six alone are refused with both
+  longer ids named rather than taken to mean either.
+- A link to a paper inside a source, such as a build's PDF linked beside the project, no
+  longer stops the app at launch. The paper is listed once, where it is.
+
 ## [1.23.0] - 2026-12-16
 
 ### Added
