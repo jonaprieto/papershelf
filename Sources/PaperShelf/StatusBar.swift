@@ -467,7 +467,7 @@ struct StatusBar: View {
         guard !runner.results.isEmpty else {
             return sources == 0 ? "No sources yet" : "Nothing found in \(counted(sources, "source"))"
         }
-        guard runner.lastRunWasDry else { return "Applied to \(runner.results.count) files" }
+        guard runner.lastRunWasDry else { return "Applied to \(counted(runner.lastApplyCount, "file"))" }
         return counted(runner.results.count, "file")
     }
 
