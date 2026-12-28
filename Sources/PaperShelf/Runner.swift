@@ -56,6 +56,7 @@ final class Runner {
     private var guesses: [String: BookGuess] { ai.guesses }
 
     var lastRunWasDry = true
+    private(set) var lastApplyCount = 0
     /// When the results on screen were produced. Nil before the first run.
     var builtAt: Date?
     /// Snapshot of the inputs the current results were produced from.
@@ -1102,16 +1103,18 @@ final class Runner {
         }
     }
 
-    /// Runs the reviewed plan. Skipped files are dropped, confirmed names are passed
-    /// through verbatim, so the result matches the preview line for line.
+    /// Carries out the decisions in the reviewed plan. Confirmed names are passed through
+    /// verbatim, so the result matches the preview line for line, and a file nobody decided
+    /// on is left alone on disk and kept on the shelf.
     func apply(options: Options) async {
         guard !busy else { return }
         let startedAt = ProcessInfo.processInfo.systemUptime
         let decisions = self.decisions
-        // Skipped files are left alone, and anything already applied is finished.
         let queue = jobs.filter {
-            let decision = decisions[$0.key]
-            return decision != .skipped && decision != .applied
+            switch decisions[$0.key] {
+            case .confirmed, .deleted, .moveTo: return true
+            case .skipped, .applied, nil: return false
+            }
         }
         var overrides: [String: String] = [:]
         var trashed: Set<String> = []
@@ -1126,6 +1129,7 @@ final class Runner {
         }
 
         guard await prepareToMove(options.dryRun ? [] : queue) else { return }
+        let before = results
         begin(fingerprint: fingerprint, dry: false)
         let generation = workGeneration
         total = queue.count
@@ -1141,12 +1145,15 @@ final class Runner {
                                               generation: generation)
                               }, cancelled: { Task.isCancelled })
             guard !Task.isCancelled else { return }
-            let derived = Runner.derive(out)
+            let reported = Dictionary(out.map { ($0.key, $0) }, uniquingKeysWith: { $1 })
+            let shelf = before.map { reported[$0.key] ?? $0 }
+            let derived = Runner.derive(shelf)
             await MainActor.run {
                 guard self.workGeneration == generation else { return }
                 for item in out { self.note(self.kind(for: item.status), for: item,
                                             detail: "-> \(item.destinationName)") }
-                self.finish(out, derived: derived)
+                self.lastApplyCount = out.count
+                self.finish(out, shelf: shelf, derived: derived)
                 self.workTask = nil
                 self.activity.record("Apply \(out.count) files", startedAt: startedAt)
             }
@@ -1277,14 +1284,14 @@ final class Runner {
         )
     }
 
-    func finish(_ out: [Item], keepingDecisions: Bool = false,
+    func finish(_ out: [Item], shelf: [Item]? = nil, keepingDecisions: Bool = false,
                 derived: Derived? = nil, syncLibrary: Bool = true) {
         for item in out { moveNotesSidecar(for: item) }
         if !keepingDecisions { cursor = 0 }
         // The activity log keeps the operation report. The shelf keeps only files that
         // are still there; a failed or previewed Trash action must remain visible.
         let removed = out.filter(\.wasTrashed)
-        results = out.filter { !$0.wasTrashed }
+        results = (shelf ?? out).filter { !$0.wasTrashed }
         let parts = removed.isEmpty ? (derived ?? Runner.derive(results)) : Runner.derive(results)
         tree = parts.tree
         statusCounts = parts.statusCounts
