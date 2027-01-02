@@ -196,9 +196,9 @@ struct MarkRow: View {
                         .scrollContentBackground(.hidden)
                         .padding(.vertical, Space.tight)
                         .focused($editorFocused)
-                        // Return alone is a new line in the note; with Shift it keeps it.
+                        // Return keeps the note; with Shift it is a new line in it.
                         .onKeyPress(.return, phases: .down) { press in
-                            guard press.modifiers.contains(.shift) else { return .ignored }
+                            guard !press.modifiers.contains(.shift) else { return .ignored }
                             commit()
                             return .handled
                         }
@@ -210,8 +210,8 @@ struct MarkRow: View {
                     Button(replying ? "Reply" : "Save", action: commit)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                        .tip(replying ? "Add this reply under the note (\u{21E7}\u{21A9})"
-                             : "Keep this note (\u{21E7}\u{21A9})")
+                        .tip(replying ? "Add this reply under the note (\u{21A9}). \u{21E7}\u{21A9} starts a new line."
+                             : "Keep this note (\u{21A9}). \u{21E7}\u{21A9} starts a new line.")
                     Button("Cancel") { editing = false }.controlSize(.small)
                 }
             }
@@ -784,6 +784,12 @@ struct NotesRail: View {
                 .lineLimit(2...5)
                 .focused($noteInputFocused)
                 .onChange(of: noteInputFocused) { _, _ in publishKeyOwnership() }
+                // Return keeps the note, as it does in a note being edited.
+                .onKeyPress(.return, phases: .down) { press in
+                    guard !press.modifiers.contains(.shift) else { return .ignored }
+                    saveComposedNote()
+                    return .handled
+                }
             HStack {
                 Button {
                     if dictation.isRecording {
@@ -812,24 +818,33 @@ struct NotesRail: View {
                 }
             }
             HStack {
-                Button("Save") {
-                    if annotator.hasSelection {
-                        annotator.highlightSelection(colour: lastColour, note: noteText)
-                    } else if let id = annotator.selectedMark,
-                              let mark = marks.first(where: { $0.id == id }) {
-                        annotator.setNote(noteText, on: mark)
-                    }
-                    noteText = ""
-                    addingNote = false
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(noteText.trimmingCharacters(in: .whitespaces).isEmpty || dictation.isRecording || dictation.isTranscribing)
+                Button("Save", action: saveComposedNote)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canSaveComposedNote)
+                    .tip("Keep this note (\u{21A9})")
                 Button("Cancel") { dictation.cancel(); noteText = ""; addingNote = false }
             }
         }
         .padding(Space.roomy)
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
+    }
+
+    private var canSaveComposedNote: Bool {
+        !noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !dictation.isRecording && !dictation.isTranscribing
+    }
+
+    private func saveComposedNote() {
+        guard canSaveComposedNote else { return }
+        if annotator.hasSelection {
+            annotator.highlightSelection(colour: lastColour, note: noteText)
+        } else if let id = annotator.selectedMark,
+                  let mark = marks.first(where: { $0.id == id }) {
+            annotator.setNote(noteText, on: mark)
+        }
+        noteText = ""
+        addingNote = false
     }
 
     private func focusNoteInputIfNeeded() {
