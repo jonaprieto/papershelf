@@ -145,7 +145,10 @@ let highlightTools: [Tool] = [
         run: { arguments in
             let scope = try profileScope(arguments)
             let styleID = try requireString(arguments, "style_id")
-            var stored = readHighlightProfile() ?? .defaults
+            if arguments["meaning"] != nil, !(arguments["meaning"] is String) {
+                throw ToolFailure("'meaning' must be a string")
+            }
+            var stored = try editableHighlightProfile()
             guard let index = stored.styles.firstIndex(where: { $0.id == styleID }) else {
                 throw ToolFailure("unknown style_id '\(styleID)'; call get_highlight_profile first")
             }
@@ -218,7 +221,10 @@ let highlightTools: [Tool] = [
             }
             let meaning = try requireString(arguments, "meaning")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            var stored = readHighlightProfile() ?? .defaults
+            guard !meaning.isEmpty else {
+                throw ToolFailure("'meaning' is required and must say what the colour stands for")
+            }
+            var stored = try editableHighlightProfile()
             let style = HighlightProfileStyle(id: UUID().uuidString, red: rgb.red,
                                               green: rgb.green, blue: rgb.blue, meaning: meaning)
             stored.styles.append(style)

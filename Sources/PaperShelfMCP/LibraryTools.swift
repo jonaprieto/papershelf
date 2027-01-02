@@ -227,7 +227,7 @@ func storedOrExtracted(path: String, documentID: String?, pathExists: Bool) thro
 /// the Markdown disambiguates the two: a request past that high-water mark is past what was
 /// ever read, while a request at or before it fell on a page that has no text of its own.
 func pageSlice(_ markdown: String, range: String) throws -> String {
-    let parts = range.split(separator: "-", maxSplits: 1).map(String.init)
+    let parts = range.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
     guard let first = Int(parts.first ?? ""), first > 0 else {
         throw ToolFailure("'pages' looks like \"12\" or \"12-20\"")
     }
@@ -340,7 +340,9 @@ func bibliographyPaths(_ arguments: [String: Any], scope: String) throws -> Bibl
                 skipped.append(id)
                 continue
             }
-            guard let path = document.path else {
+            // A recorded place with no file in it has nothing to cite: named from its
+            // filename alone it would be an entry nobody can check.
+            guard let path = document.path, FileManager.default.fileExists(atPath: path) else {
                 skipped.append(document.title ?? document.id)
                 continue
             }

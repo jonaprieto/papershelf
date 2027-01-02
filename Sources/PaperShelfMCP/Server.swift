@@ -36,10 +36,15 @@ struct Server {
 
     /// Nil when the message was a notification, which by JSON-RPC gets no reply at all.
     func respond(to line: Data) -> Data? {
-        guard let message = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
-              let method = message["method"] as? String else {
+        guard let message = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else {
             return encode(["jsonrpc": "2.0", "id": NSNull(),
                            "error": ["code": -32700, "message": "not JSON-RPC"]])
+        }
+        // A client's answer to something it was asked is not a request, and gets no reply.
+        if message["result"] != nil || message["error"] != nil { return nil }
+        guard let method = message["method"] as? String else {
+            return encode(["jsonrpc": "2.0", "id": message["id"] ?? NSNull(),
+                           "error": ["code": -32600, "message": "a request names a method"]])
         }
         guard let id = message["id"] else { return nil }
         let params = message["params"] as? [String: Any] ?? [:]
@@ -121,6 +126,9 @@ struct Server {
             ]
             if let structured = outcome.structured { result["structuredContent"] = structured }
             return encode(["jsonrpc": "2.0", "id": id, "result": result])
+
+        case "ping":
+            return encode(["jsonrpc": "2.0", "id": id, "result": [String: Any]()])
 
         // Declared unsupported rather than left to time out.
         case "resources/list", "prompts/list":

@@ -151,6 +151,8 @@ let folderTools: [Tool] = [
             var markdown = read.markdown
             if let range = arguments["pages"] as? String, !range.isEmpty {
                 markdown = try pageSlice(markdown, range: range)
+            } else if arguments["pages"] != nil, !(arguments["pages"] is String) {
+                throw ToolFailure("'pages' is a string that looks like \"12\" or \"12-20\"")
             }
             guard !markdown.isEmpty else {
                 throw ToolFailure("that document has no text layer to read")
@@ -341,7 +343,10 @@ let folderTools: [Tool] = [
                                   structured: ["count": 0, "marks": [], "notes": noteRows,
                                                "file_missing": true])
             }
-            let marks = pdfMarks(in: URL(fileURLWithPath: path), passwords: Prefs.passwords)
+            guard let marks = readablePDFMarks(in: URL(fileURLWithPath: path), passwords: Prefs.passwords) else {
+                throw ToolFailure("\(path) could not be opened as a PDF, or is locked with a "
+                    + "password PaperShelf does not have, so its marks cannot be read")
+            }
             let noteRevision = id.flatMap { documentID -> String? in
                 guard let reader = try? LibraryReader.open() else { return nil }
                 return try? reader.noteRevision(forDocument: documentID)

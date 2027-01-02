@@ -417,9 +417,16 @@ public func quotedText(of annotation: PDFAnnotation, on page: PDFPage) -> String
 
 /// Every highlight, underline, strikeout and note in a document, in reading order.
 public func pdfMarks(in url: URL, passwords: [String] = []) -> [PDFMark] {
-    guard let document = PDFDocument(url: url) else { return [] }
+    readablePDFMarks(in: url, passwords: passwords) ?? []
+}
+
+/// The same, or nil when the file is not a PDF that opens with the passwords given, which
+/// is a different answer from a document with nothing marked in it.
+public func readablePDFMarks(in url: URL, passwords: [String] = []) -> [PDFMark]? {
+    guard let document = PDFDocument(url: url) else { return nil }
     if document.isLocked {
         for password in passwords where document.unlock(withPassword: password) { break }
+        guard !document.isLocked else { return nil }
     }
     let marks = editableMarks(in: document)
     let shortIDs = shortMarkIDs(for: marks.map(\.id))
