@@ -455,16 +455,13 @@ struct ReviewInspector: View {
                 // the palette is a list the reader edits.
                 let bar = CGSize(width: CGFloat(effectiveStyles.count) * 27 + (handoff ? 282 : 248),
                                  height: 40)
-                let box = annotator.selectionRect ?? CGRect(
-                    x: geometry.size.width / 2, y: geometry.size.height - 60, width: 0, height: 0)
-                let above = box.minY - bar.height - 8
-                let y = above > 8 ? above : min(box.maxY + 8, geometry.size.height - bar.height - 8)
-                let x = min(max(box.midX - bar.width / 2, 8), max(8, geometry.size.width - bar.width - 8))
+                let origin = selectionBarOrigin(bar: bar, selection: annotator.selectionRect,
+                                                pane: geometry.size)
 
                 selectionBar
                     .fixedSize()
-                    .offset(x: x, y: y)
-                    .animation(.easeOut(duration: 0.12), value: box)
+                    .offset(x: origin.x, y: origin.y)
+                    .animation(.easeOut(duration: 0.12), value: origin)
             }
             .transition(.opacity)
         }

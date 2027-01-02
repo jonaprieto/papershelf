@@ -36,6 +36,38 @@ struct UnderlineMenu: View {
     }
 }
 
+/// Where a bar of the given size goes so it sits against the selected lines: above them
+/// where there is room, below them otherwise, and inside the pane either way. With no
+/// selection to measure it waits low in the middle of the pane.
+func selectionBarOrigin(bar: CGSize, selection: CGRect?, pane: CGSize) -> CGPoint {
+    let box = selection ?? CGRect(x: pane.width / 2, y: pane.height - 60, width: 0, height: 0)
+    let above = box.minY - bar.height - 8
+    let y = above > 8 ? above : min(box.maxY + 8, pane.height - bar.height - 8)
+    let x = min(max(box.midX - bar.width / 2, 8), max(8, pane.width - bar.width - 8))
+    return CGPoint(x: x, y: y)
+}
+
+/// A marking bar held against the selection it acts on, at whatever size it turns out to be.
+struct BySelection<Bar: View>: View {
+    let annotator: Annotator
+    @ViewBuilder let bar: Bar
+    @State private var size = CGSize.zero
+
+    var body: some View {
+        GeometryReader { geometry in
+            let origin = selectionBarOrigin(bar: size, selection: annotator.selectionRect,
+                                            pane: geometry.size)
+            bar.fixedSize()
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                // Unseen until it has been measured, so it does not slide in from the
+                // place a bar of no width would have had.
+                .opacity(size.width > 0 ? 1 : 0)
+                .offset(x: origin.x, y: origin.y)
+                .animation(size.width > 0 ? .easeOut(duration: 0.12) : nil, value: origin)
+        }
+    }
+}
+
 struct SelectionNoteButton: View {
     let annotator: Annotator
     let colour: NSColor

@@ -63,7 +63,7 @@ struct ReaderWindow: View {
                 onMarkClick: selectMark(at:),
                 openFind: openFind
             ) {
-                selectionBar
+                BySelection(annotator: annotator) { selectionBar }
             }
             .inspector(isPresented: $showsNotes) {
                 NotesRail(annotator: annotator, palette: palette,
@@ -457,9 +457,8 @@ struct ReaderWindow: View {
     /// somebody finds without being told, which is why both exist and why this can be
     /// switched off once you no longer need it.
     ///
-    /// The pane hands an overlay the page's top-leading corner, so the bar asks for the
-    /// page's width to sit centred over it as it always has. Width only: a height as well
-    /// would centre it vertically and park it halfway down the page.
+    /// `BySelection` holds it against the selected lines, so marking them is a short move
+    /// of the pointer rather than a trip to the top of the page.
     @ViewBuilder
     private var selectionBar: some View {
         if prefs.selectionPalette, annotator.hasSelection {
@@ -512,8 +511,6 @@ struct ReaderWindow: View {
                     .map { palette.meaning(for: $0.nsColor, scopes: currentMeaningScopes) })
                     .offset(y: 26)
             }
-            .padding(.top, Space.roomy)
-            .frame(maxWidth: .infinity, alignment: .top)
             .transition(.opacity)
         }
     }

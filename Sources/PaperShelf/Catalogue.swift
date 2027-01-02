@@ -3266,7 +3266,9 @@ struct ResultsPane: View {
                     onMarkClick: { _ in focusPane(pane.id) },
                     openFind: { tab.annotator.openFind() }
                 ) {
-                    splitSelectionBar(scopes: scopes, annotator: tab.annotator)
+                    BySelection(annotator: tab.annotator) {
+                        splitSelectionBar(scopes: scopes, annotator: tab.annotator)
+                    }
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { focusPane(pane.id) }
@@ -3321,8 +3323,6 @@ struct ResultsPane: View {
                     .offset(y: 28)
             }
             .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
-            .padding(.top, Space.roomy)
-            .frame(maxWidth: .infinity, alignment: .top)
             .transition(.opacity)
         }
     }
