@@ -52,6 +52,7 @@ struct ReaderWindow: View {
                 annotator: annotator,
                 fit: $fit,
                 appearance: prefs.readingAppearance,
+                styles: currentStyles,
                 presentation: presentation,
                 showsContentsRail: !presentation && prefs.contentsShown && annotator.hasPages,
                 // This window keeps its page controls in the row underneath, with the
@@ -474,6 +475,7 @@ struct ReaderWindow: View {
                     .onHover { hoveredStyle = $0 ? style.id : nil }
                     .accessibilityLabel(palette.meaning(for: style.nsColor, scopes: currentMeaningScopes))
                 }
+                UnderlineMenu(annotator: annotator, styles: currentStyles).compact
                 NewHighlighterButton { style in
                     _ = annotator.highlightSelection(colour: style.nsColor)
                     prefs.lastHighlightColour = style.id.uuidString

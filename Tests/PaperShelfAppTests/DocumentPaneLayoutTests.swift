@@ -38,6 +38,7 @@ final class DocumentPaneLayoutTests: XCTestCase {
                      annotator: Annotator(),
                      fit: .constant(.width),
                      appearance: .normal,
+                     styles: Palette.defaults,
                      showsContentsRail: contentsRail,
                      openFind: {},
                      overlays: overlays)

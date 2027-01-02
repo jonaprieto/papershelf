@@ -903,14 +903,14 @@ final class Annotator {
     /// A selection crossing a page break still yields one mark per page, because an
     /// annotation belongs to a page and cannot span two.
     @discardableResult
-    func highlightSelection(colour: NSColor, note: String = "") -> Int {
+    func highlightSelection(colour: NSColor, note: String = "", kind: PDFAnnotationSubtype = .highlight) -> Int {
         guard let view, let document = view.document, let selection = view.currentSelection else { return 0 }
         var madeMarks: [Mark] = []
 
         for mark in addPDFHighlights(for: selection, colour: colour, note: note,
-                                     author: Prefs.shared.signature) {
+                                     kind: kind, author: Prefs.shared.signature) {
             guard let page = mark.page else { continue }
-            madeMarks.append(Mark(page: document.index(for: page) + 1, kind: "Highlight",
+            madeMarks.append(Mark(page: document.index(for: page) + 1, kind: mark.type ?? "Note",
                                   quoted: selectedText(in: selection, on: page),
                                   note: mark.contents ?? "", colour: colour,
                                   annotation: mark))

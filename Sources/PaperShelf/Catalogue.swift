@@ -3250,17 +3250,23 @@ struct ResultsPane: View {
                 }
                 .id(tab.id)
             } else if let tab = deck.deck.activeTab(in: pane.id), let item = runner.item(tab.key) {
+                let scopes: [HighlightMeaningScope] = [
+                    .forDocument(item.currentURL),
+                    .forFolder(item.currentURL.deletingLastPathComponent()),
+                    .library,
+                ]
                 DocumentPane(
                     url: item.currentURL,
                     passwords: passwords,
                     annotator: tab.annotator,
                     fit: $prefs.pageFit,
                     appearance: prefs.readingAppearance,
+                    styles: palette.styles(for: scopes),
                     showsContentsRail: false,
                     onMarkClick: { _ in focusPane(pane.id) },
                     openFind: { tab.annotator.openFind() }
                 ) {
-                    splitSelectionBar(item: item, annotator: tab.annotator)
+                    splitSelectionBar(scopes: scopes, annotator: tab.annotator)
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { focusPane(pane.id) }
@@ -3279,13 +3285,8 @@ struct ResultsPane: View {
     /// its own selection palette. Without it, selecting text in either half had no visible
     /// way to make a highlight even though the same selection showed a bar before splitting.
     @ViewBuilder
-    private func splitSelectionBar(item: Item, annotator: Annotator) -> some View {
+    private func splitSelectionBar(scopes: [HighlightMeaningScope], annotator: Annotator) -> some View {
         if prefs.selectionPalette, annotator.hasSelection {
-            let scopes: [HighlightMeaningScope] = [
-                .forDocument(item.currentURL),
-                .forFolder(item.currentURL.deletingLastPathComponent()),
-                .library,
-            ]
             HStack(spacing: Space.step) {
                 SelectionNoteButton(annotator: annotator, colour: .systemYellow)
                     .buttonStyle(.plain)
@@ -3304,6 +3305,7 @@ struct ResultsPane: View {
                     .onHover { hoveredSplitStyle = $0 ? style.id : nil }
                     .accessibilityLabel(palette.meaning(for: style, scopes: scopes))
                 }
+                UnderlineMenu(annotator: annotator, styles: palette.styles(for: scopes)).compact
                 NewHighlighterButton { style in
                     _ = annotator.highlightSelection(colour: style.nsColor)
                     prefs.lastHighlightColour = style.id.uuidString

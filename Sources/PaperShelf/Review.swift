@@ -303,6 +303,7 @@ struct ReviewInspector: View {
             annotator: annotator,
             fit: $prefs.pageFit,
             appearance: prefs.readingAppearance,
+            styles: effectiveStyles,
             presentation: presentation,
             showsContentsRail: prefs.contentsShown && hasContents && !contentsIsPopover,
             // The library window is the one that draws a sidebar, a shelf and a status bar
@@ -452,7 +453,7 @@ struct ReviewInspector: View {
                 // Measured from the palette, for the same reason the mark bar's is: these
                 // were 250 and 284, written when the palette had five colours in it, and
                 // the palette is a list the reader edits.
-                let bar = CGSize(width: CGFloat(effectiveStyles.count) * 27 + (handoff ? 255 : 221),
+                let bar = CGSize(width: CGFloat(effectiveStyles.count) * 27 + (handoff ? 282 : 248),
                                  height: 40)
                 let box = annotator.selectionRect ?? CGRect(
                     x: geometry.size.width / 2, y: geometry.size.height - 60, width: 0, height: 0)
@@ -627,6 +628,7 @@ struct ReviewInspector: View {
                 .tip("Highlight as \(palette.meaning(for: style, scopes: effectiveMeaningScopes))")
             }
 
+            UnderlineMenu(annotator: annotator, styles: effectiveStyles).compact
             NewHighlighterButton { style in
                 annotator.highlightSelection(colour: style.nsColor)
                 prefs.lastHighlightColour = style.id.uuidString

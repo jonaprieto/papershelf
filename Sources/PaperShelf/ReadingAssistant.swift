@@ -1,6 +1,41 @@
 import SwiftUI
 import PaperShelfCore
 
+struct UnderlineMenu: View {
+    let annotator: Annotator
+    let styles: [HighlightStyle]
+
+    var body: some View {
+        Menu {
+            ForEach(Array(styles.enumerated()), id: \.element.id) { index, style in
+                Button {
+                    if annotator.highlightSelection(colour: style.nsColor, kind: .underline) > 0 {
+                        Prefs.shared.lastHighlightColour = style.id.uuidString
+                    }
+                } label: {
+                    Label {
+                        Text(style.meaning.isEmpty ? "Colour \(index + 1)" : style.meaning)
+                    } icon: {
+                        swatchImage(style.nsColor)
+                    }
+                    .labelStyle(.titleAndIcon)
+                }
+            }
+        } label: {
+            Label("Underline selection", systemImage: "underline")
+        }
+        .disabled(!annotator.hasSelection || styles.isEmpty)
+    }
+
+    var compact: some View {
+        self.labelStyle(.iconOnly)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .tip("Underline the selection in a colour")
+    }
+}
+
 struct SelectionNoteButton: View {
     let annotator: Annotator
     let colour: NSColor
