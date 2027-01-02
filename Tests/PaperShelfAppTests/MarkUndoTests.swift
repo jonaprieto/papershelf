@@ -77,6 +77,23 @@ final class MarkUndoTests: XCTestCase {
         XCTAssertTrue(view.currentSelection?.string?.isEmpty ?? true, "a jump selected text")
     }
 
+    func testUnderlinePreservesColourAndNoteAndCanBeUndone() throws {
+        let (annotator, view, page) = try reader()
+        defer { annotator.detach() }
+        let style = HighlightStyle(red: 0.25, green: 0.5, blue: 0.75, meaning: "Question")
+        XCTAssertEqual(annotator.highlightSelection(colour: style.nsColor, note: "Why?", kind: .underline), 1)
+        let mark = try XCTUnwrap(annotator.marks.first)
+        XCTAssertEqual(mark.kind, "Underline")
+        XCTAssertEqual(mark.quoted, "Beta")
+        let data = try XCTUnwrap(view.document?.dataRepresentation())
+        let document = try XCTUnwrap(PDFDocument(data: data))
+        let underline = try XCTUnwrap(document.page(at: 0)?.annotations.first { $0.type == "Underline" })
+        XCTAssertEqual(underline.contents, "Why?")
+        XCTAssertLessThan(style.distance(to: underline.color), 0.0002)
+        XCTAssertTrue(annotator.undoLastMarkChange())
+        XCTAssertTrue(page.annotations.isEmpty)
+    }
+
     func testUndoTakesAHighlightOffThePageAndOutOfTheFile() throws {
         let (annotator, _, page) = try reader()
         defer { annotator.detach() }

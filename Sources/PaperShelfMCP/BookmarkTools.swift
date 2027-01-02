@@ -12,13 +12,16 @@ private func bookmarkDocument(_ arguments: [String: Any],
 }
 
 private func bookmarkPage(_ arguments: [String: Any]) throws -> Int {
-    guard let page = arguments["page"] as? Int, page > 0 else {
+    guard !isBoolean(arguments["page"]), let page = arguments["page"] as? Int, page > 0 else {
         throw ToolFailure("'page' is required and must be a positive integer")
     }
     return page
 }
 
 private func bookmarkID(_ arguments: [String: Any]) throws -> Int64 {
+    guard !isBoolean(arguments["id"]) else {
+        throw ToolFailure("'id' is required and must be a bookmark id from list_bookmarks")
+    }
     if let id = arguments["id"] as? Int { return Int64(id) }
     if let id = arguments["id"] as? Int64 { return id }
     if let id = arguments["id"] as? String, let value = Int64(id) { return value }
@@ -118,6 +121,7 @@ let bookmarkWriteTools: [Tool] = [
                 "page": ["type": "integer", "description": "One-based PDF page number."],
                 "label": ["type": "string", "description": "Optional name shown in the bookmarks rail."],
             ],
+            "required": ["page"],
         ],
         run: { arguments in
             let page = try bookmarkPage(arguments)
@@ -156,6 +160,10 @@ let bookmarkWriteTools: [Tool] = [
         run: { arguments in
             let id = try bookmarkID(arguments)
             let label = try requireString(arguments, "label")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !label.isEmpty else {
+                throw ToolFailure("'label' is required and must be a non-empty string")
+            }
             let reader = try openLibraryOrFail()
             guard let existing = try reader.bookmark(id: id) else {
                 throw ToolFailure("no bookmark with id \(id); call list_bookmarks first")

@@ -52,6 +52,7 @@ struct ReaderWindow: View {
                 annotator: annotator,
                 fit: $fit,
                 appearance: prefs.readingAppearance,
+                styles: currentStyles,
                 presentation: presentation,
                 showsContentsRail: !presentation && prefs.contentsShown && annotator.hasPages,
                 // This window keeps its page controls in the row underneath, with the
@@ -62,7 +63,7 @@ struct ReaderWindow: View {
                 onMarkClick: selectMark(at:),
                 openFind: openFind
             ) {
-                selectionBar
+                BySelection(annotator: annotator) { selectionBar }
             }
             .inspector(isPresented: $showsNotes) {
                 NotesRail(annotator: annotator, palette: palette,
@@ -153,7 +154,7 @@ struct ReaderWindow: View {
         // The five highlighters and a note, without a menu and without the shelf's command
         // table: this window has no scopes to resolve, so it reads the keys directly.
         .onKeyPress(phases: .down) { press in
-            if writingNote { return .ignored }
+            if writingNote || Self.isTyping(press.modifiers) { return .ignored }
             if let command = Command.pageActions.first(where: {
                 Keymap.shared.shortcut(for: $0)?.matches(press) == true
             }), command.performPageAction(on: annotator, fit: $fit) {
@@ -456,9 +457,8 @@ struct ReaderWindow: View {
     /// somebody finds without being told, which is why both exist and why this can be
     /// switched off once you no longer need it.
     ///
-    /// The pane hands an overlay the page's top-leading corner, so the bar asks for the
-    /// page's width to sit centred over it as it always has. Width only: a height as well
-    /// would centre it vertically and park it halfway down the page.
+    /// `BySelection` holds it against the selected lines, so marking them is a short move
+    /// of the pointer rather than a trip to the top of the page.
     @ViewBuilder
     private var selectionBar: some View {
         if prefs.selectionPalette, annotator.hasSelection {
@@ -474,6 +474,7 @@ struct ReaderWindow: View {
                     .onHover { hoveredStyle = $0 ? style.id : nil }
                     .accessibilityLabel(palette.meaning(for: style.nsColor, scopes: currentMeaningScopes))
                 }
+                UnderlineMenu(annotator: annotator, styles: currentStyles).compact
                 NewHighlighterButton { style in
                     _ = annotator.highlightSelection(colour: style.nsColor)
                     prefs.lastHighlightColour = style.id.uuidString
@@ -510,10 +511,17 @@ struct ReaderWindow: View {
                     .map { palette.meaning(for: $0.nsColor, scopes: currentMeaningScopes) })
                     .offset(y: 26)
             }
-            .padding(.top, Space.roomy)
-            .frame(maxWidth: .infinity, alignment: .top)
             .transition(.opacity)
         }
+    }
+
+    /// Whether a bare key is going into a text field: Find, or the search over the notes.
+    /// This window's keys are single letters and digits, and answered from here they never
+    /// reached the field, so those characters could not be typed in it.
+    static func isTyping(_ modifiers: EventModifiers,
+                         responder: NSResponder? = NSApp.keyWindow?.firstResponder) -> Bool {
+        modifiers.isDisjoint(with: [.command, .control, .option])
+            && (responder as? NSTextView)?.isEditable == true
     }
 
     /// 1 to 5 paint the selection, or repaint the selected mark, with the palette's

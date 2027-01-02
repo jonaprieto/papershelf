@@ -28,6 +28,7 @@ struct MarkRow: View {
     let styleMeaning: (HighlightStyle) -> String
     /// Named in the handoff so an answer is about the right document.
     var documentTitle: String = ""
+    let dictation: NoteDictation
 
     /// Owned by the rail, so E there can open the editor on whichever row is selected.
     @Binding var editing: Bool
@@ -196,9 +197,9 @@ struct MarkRow: View {
                         .scrollContentBackground(.hidden)
                         .padding(.vertical, Space.tight)
                         .focused($editorFocused)
-                        // Return alone is a new line in the note; with Shift it keeps it.
+                        // Return keeps the note; with Shift it is a new line in it.
                         .onKeyPress(.return, phases: .down) { press in
-                            guard press.modifiers.contains(.shift) else { return .ignored }
+                            guard !press.modifiers.contains(.shift), !dictationBusy else { return .ignored }
                             commit()
                             return .handled
                         }
@@ -210,9 +211,12 @@ struct MarkRow: View {
                     Button(replying ? "Reply" : "Save", action: commit)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                        .tip(replying ? "Add this reply under the note (\u{21E7}\u{21A9})"
-                             : "Keep this note (\u{21E7}\u{21A9})")
+                        .disabled(dictationBusy)
+                        .tip(replying ? "Add this reply under the note (\u{21A9}). \u{21E7}\u{21A9} starts a new line."
+                             : "Keep this note (\u{21A9}). \u{21E7}\u{21A9} starts a new line.")
                     Button("Cancel") { editing = false }.controlSize(.small)
+                    DictationButton(dictation: dictation, text: $text) { editorFocused = true }
+                        .controlSize(.small)
                 }
             }
         }
@@ -237,12 +241,15 @@ struct MarkRow: View {
         .onChange(of: editing, initial: true) { _, isEditing in
             guard isEditing else {
                 replying = false
+                dictation.cancel()
                 return
             }
             text = replying ? "" : mark.note
             DispatchQueue.main.async { editorFocused = true }
         }
     }
+
+    private var dictationBusy: Bool { dictation.isRecording || dictation.isTranscribing }
 
     private func commit() {
         if replying {
@@ -464,8 +471,11 @@ struct NotesRail: View {
     /// than the whole palette.
     private var meaningsPresent: [String] {
         var seen: [String] = []
+        // Worked out once: the scopes resolve the paper's path, and asked per mark that
+        // was a trip to the filesystem for every mark on every pass.
+        let scopes = effectiveMeaningScopes
         for mark in marks {
-            let meaning = palette.meaning(for: mark.colour, scopes: effectiveMeaningScopes)
+            let meaning = palette.meaning(for: mark.colour, scopes: scopes)
             if !seen.contains(meaning) { seen.append(meaning) }
         }
         return seen
@@ -475,9 +485,10 @@ struct NotesRail: View {
     /// the note alike, ignoring case and accents the way Finder does.
     private var shownMarks: [Annotator.Mark] {
         let query = search.trimmingCharacters(in: .whitespaces)
+        let scopes = filter == nil ? [] : effectiveMeaningScopes
         return marks.filter {
             (filter == nil
-             || palette.meaning(for: $0.colour, scopes: effectiveMeaningScopes) == filter)
+             || palette.meaning(for: $0.colour, scopes: scopes) == filter)
             && (query.isEmpty
                 || $0.quoted.localizedStandardContains(query)
                 || $0.note.localizedStandardContains(query))
@@ -519,8 +530,13 @@ struct NotesRail: View {
             .task(id: documentIsOpen) { await loadSelectedDocument() }
             // Whatever the shadow document still owes the disk it owes now, rather than
             // whenever the panel happens to be torn down.
-            .onDisappear { shadow.flush(); dictation.cancel() }
-            .onChange(of: source) { _, _ in activeMeaningScope = nil; search = "" }
+            .onDisappear { shadow.flush(); dictation.cancel(); grammarTask?.cancel() }
+            .onChange(of: source) { _, _ in
+                activeMeaningScope = nil
+                search = ""
+                grammarTask?.cancel()
+                grammarStatus = nil
+            }
             .sheet(item: $editingMeaningScope) { scope in
                 HighlightMeaningEditor(palette: palette, scope: scope)
             }
@@ -749,7 +765,8 @@ struct NotesRail: View {
     }
 
     private func row(for mark: Annotator.Mark, position: String) -> some View {
-        MarkRow(
+        let scopes = effectiveMeaningScopes
+        return MarkRow(
             mark: mark,
             shortID: live.shortIDs[ObjectIdentifier(mark.annotation)],
             position: position,
@@ -764,10 +781,11 @@ struct NotesRail: View {
             remove: { live.remove(mark) },
             save: { live.setNote($0, on: mark) },
             recolour: { live.setColour($0, on: mark) },
-            styles: palette.styles(for: effectiveMeaningScopes),
-            meaning: palette.meaning(for: mark.colour, scopes: effectiveMeaningScopes),
-            styleMeaning: { palette.meaning(for: $0, scopes: effectiveMeaningScopes) },
+            styles: palette.styles(for: scopes),
+            meaning: palette.meaning(for: mark.colour, scopes: scopes),
+            styleMeaning: { palette.meaning(for: $0, scopes: scopes) },
             documentTitle: title,
+            dictation: dictation,
             editing: Binding(get: { editingMark == mark.id },
                              set: { editingMark = $0 ? mark.id : nil })
         )
@@ -784,52 +802,43 @@ struct NotesRail: View {
                 .lineLimit(2...5)
                 .focused($noteInputFocused)
                 .onChange(of: noteInputFocused) { _, _ in publishKeyOwnership() }
+                // Return keeps the note, as it does in a note being edited.
+                .onKeyPress(.return, phases: .down) { press in
+                    guard !press.modifiers.contains(.shift) else { return .ignored }
+                    saveComposedNote()
+                    return .handled
+                }
             HStack {
-                Button {
-                    if dictation.isRecording {
-                        Task {
-                            if let text = await dictation.stop() {
-                                let separator = noteText.isEmpty || noteText.hasSuffix(" ") || noteText.hasSuffix("\n") ? "" : " "
-                                noteText += separator + text
-                                noteInputFocused = true
-                            }
-                        }
-                    } else {
-                        dictation.start()
-                    }
-                } label: {
-                    Image(systemName: dictation.isRecording ? "stop.circle.fill" : "mic.fill")
-                }
-                .buttonStyle(.bordered)
-                .disabled(dictation.isTranscribing)
-                .accessibilityLabel(dictation.isRecording ? "Stop dictation" : "Dictate note")
-                .tip(dictation.isRecording ? "Stop recording and add the words to this note" : "Dictate this note on your Mac")
-                if let error = dictation.error {
-                    Text(error)
-                        .font(Face.caption)
-                        .foregroundStyle(Ink.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                DictationButton(dictation: dictation, text: $noteText) { noteInputFocused = true }
             }
             HStack {
-                Button("Save") {
-                    if annotator.hasSelection {
-                        annotator.highlightSelection(colour: lastColour, note: noteText)
-                    } else if let id = annotator.selectedMark,
-                              let mark = marks.first(where: { $0.id == id }) {
-                        annotator.setNote(noteText, on: mark)
-                    }
-                    noteText = ""
-                    addingNote = false
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(noteText.trimmingCharacters(in: .whitespaces).isEmpty || dictation.isRecording || dictation.isTranscribing)
+                Button("Save", action: saveComposedNote)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canSaveComposedNote)
+                    .tip("Keep this note (\u{21A9})")
                 Button("Cancel") { dictation.cancel(); noteText = ""; addingNote = false }
             }
         }
         .padding(Space.roomy)
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
+    }
+
+    private var canSaveComposedNote: Bool {
+        !noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !dictation.isRecording && !dictation.isTranscribing
+    }
+
+    private func saveComposedNote() {
+        guard canSaveComposedNote else { return }
+        if annotator.hasSelection {
+            annotator.highlightSelection(colour: lastColour, note: noteText)
+        } else if let id = annotator.selectedMark,
+                  let mark = marks.first(where: { $0.id == id }) {
+            annotator.setNote(noteText, on: mark)
+        }
+        noteText = ""
+        addingNote = false
     }
 
     private func focusNoteInputIfNeeded() {
@@ -917,11 +926,35 @@ struct NotesRail: View {
     /// What the document holds, and the one control that changes what is listed.
     private var summaryBar: some View {
         HStack(spacing: Space.step) {
-            Text(filter ?? tally)
+            Text(grammarStatus ?? filter ?? tally)
                 .font(Face.control)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer(minLength: Space.tight)
+            if prefs.aiEnabled, grammarTask != nil || marks.contains(where: { !$0.note.isEmpty }) {
+                Button {
+                    if let grammarTask {
+                        grammarTask.cancel()
+                    } else {
+                        confirmingGrammar = true
+                    }
+                } label: {
+                    Image(systemName: grammarTask == nil ? "text.badge.checkmark" : "stop.circle")
+                }
+                .buttonStyle(.borderless)
+                .fixedSize()
+                .accessibilityLabel(grammarTask == nil ? "Fix the grammar of every note" : "Stop fixing grammar")
+                .tip(grammarTask == nil ? "Fix the spelling and grammar of every note in this document"
+                     : "Stop. Notes already corrected stay corrected.")
+                .confirmationDialog("Fix the grammar of every note in this document?",
+                                    isPresented: $confirmingGrammar) {
+                    Button("Fix \(counted(marks.filter { !$0.note.isEmpty }.count, "note"))", action: fixGrammar)
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Each note is sent to \(prefs.aiModel) at \(prefs.aiBaseURL) and the corrected "
+                         + "text is written into the PDF. Undo takes the corrections back one note at a time.")
+                }
+            }
             Menu {
                 Button("All marks") { filter = nil }
                 if !meaningsPresent.isEmpty { Divider() }
@@ -1043,6 +1076,44 @@ struct NotesRail: View {
     }
 
     @State private var clearing = false
+    @State private var confirmingGrammar = false
+    @State private var grammarTask: Task<Void, Never>?
+    /// How the correction is going or how it ended, shown where the tally is.
+    @State private var grammarStatus: String?
+
+    /// Sends each note to the configured provider and keeps what comes back, one note at a
+    /// time so a failure or a stop leaves the rest exactly as written.
+    private func fixGrammar() {
+        let target = live
+        let notes = target.marks.filter { !$0.note.isEmpty }.map { (id: $0.id, note: $0.note) }
+        let client = AIClient(baseURL: prefs.aiBaseURL, model: prefs.aiModel,
+                              apiKey: resolvedKey(useEnvironment: prefs.aiUseEnvironment))
+        grammarTask = Task {
+            var changed = 0
+            var failure: String?
+            for (index, entry) in notes.enumerated() {
+                grammarStatus = "Checking grammar \(index + 1)/\(notes.count)"
+                do {
+                    let reply = try await client.ask(system: noteGrammarInstruction, user: entry.note,
+                                                     feature: .readingAssistant)
+                    guard !Task.isCancelled else { break }
+                    // The note as it stands now: one edited while its correction was on the
+                    // way keeps what the reader wrote.
+                    if let mark = target.marks.first(where: { $0.id == entry.id }), mark.note == entry.note,
+                       let corrected = acceptedCorrection(of: entry.note, corrected: reply) {
+                        target.setNote(corrected, on: mark)
+                        changed += 1
+                    }
+                } catch {
+                    if !Task.isCancelled { failure = error.localizedDescription }
+                    break
+                }
+            }
+            let outcome = changed == 0 ? "No notes changed" : "\(counted(changed, "note")) corrected"
+            grammarStatus = failure.map { "\(outcome). Stopped: \($0)" } ?? outcome
+            grammarTask = nil
+        }
+    }
     /// Which meaning the list is narrowed to, or nil for all of them.
     @State private var filter: String?
     /// Text the listed marks must contain, in the passage or the note.
@@ -1293,8 +1364,11 @@ struct PDFSearchBar: View {
             annotator.updateFindHits()
         }
         .onKeyPress(.return) { advanceFind(by: 1) }
-        .onKeyPress("j") { advanceFind(by: 1) }
-        .onKeyPress("k") { advanceFind(by: -1) }
+        // Only once the phrase is committed and the keys have left the field. Heard while
+        // the field had them, J and K stepped through matches and never reached the query,
+        // so no word with either letter in it could be typed.
+        .onKeyPress("j") { focus == .navigation ? advanceFind(by: 1) : .ignored }
+        .onKeyPress("k") { focus == .navigation ? advanceFind(by: -1) : .ignored }
         .onKeyPress(.escape) {
             annotator.closeFind()
             Prefs.shared.closeFindRail()

@@ -353,6 +353,11 @@ final class Annotator {
         await writeTask?.value
     }
 
+    /// Every open paper written, for the moment the app is about to go away.
+    static func finishAll() async {
+        for reader in readers.allObjects { await reader.finishSaving() }
+    }
+
     /// Locks the file on screen with `password`, or takes its password off when that is
     /// nil, once the marks still waiting have been written into it. `typed` is a password
     /// somebody gave to open it, tried before the ones already known. Nil on success, or
@@ -903,14 +908,14 @@ final class Annotator {
     /// A selection crossing a page break still yields one mark per page, because an
     /// annotation belongs to a page and cannot span two.
     @discardableResult
-    func highlightSelection(colour: NSColor, note: String = "") -> Int {
+    func highlightSelection(colour: NSColor, note: String = "", kind: PDFAnnotationSubtype = .highlight) -> Int {
         guard let view, let document = view.document, let selection = view.currentSelection else { return 0 }
         var madeMarks: [Mark] = []
 
         for mark in addPDFHighlights(for: selection, colour: colour, note: note,
-                                     author: Prefs.shared.signature) {
+                                     kind: kind, author: Prefs.shared.signature) {
             guard let page = mark.page else { continue }
-            madeMarks.append(Mark(page: document.index(for: page) + 1, kind: "Highlight",
+            madeMarks.append(Mark(page: document.index(for: page) + 1, kind: mark.type ?? "Note",
                                   quoted: selectedText(in: selection, on: page),
                                   note: mark.contents ?? "", colour: colour,
                                   annotation: mark))
@@ -1118,6 +1123,9 @@ final class Annotator {
             let write = await Annotator.persist(data, to: url, sidecar: sidecar)
             guard let self else { return }
             self.lastError = write.failure
+            // Still owed to the disk, so the next mark, a switch of papers or quitting
+            // tries again rather than dropping what the failed write was carrying.
+            if write.failure != nil { self.unsaved = true }
             if write.failure == nil {
                 self.notesSidecarDate = self.sidecarDate(for: url)
                 self.writtenDate = write.written

@@ -1,4 +1,5 @@
 import Foundation
+import PDFKit
 import PaperShelfCore
 
 /// The tools that change something. Everything else in this server reads.
@@ -525,6 +526,10 @@ func namedDocuments(_ arguments: [String: Any], reader: LibraryReader) throws ->
             if let known = try reader.document(matching: path) {
                 ids.append(known.id)
                 continue
+            }
+            // Anything that exists used to be recorded as a paper: a folder, a hosts file.
+            guard PDFDocument(url: URL(fileURLWithPath: path)) != nil else {
+                throw ToolFailure("not a PDF PaperShelf can open: \(path)")
             }
             let records: [DocumentRecord] = try blocking {
                 try await library.indexDocuments([indexInput(for: URL(fileURLWithPath: path))])

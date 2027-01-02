@@ -19,6 +19,7 @@ struct DocumentPane<Overlay: View>: View {
     var annotator: Annotator
     @Binding var fit: PageFit
     let appearance: PDFReadingAppearance
+    let styles: [HighlightStyle]
     var presentation = false
     /// Whether the outline is drawn as a column here. The host decides: it knows whether
     /// the reader asked for it, whether the document has pages to list, and whether the
@@ -150,11 +151,12 @@ struct DocumentPane<Overlay: View>: View {
                 }
                 .contextMenu {
                     Menu("Highlight selection") {
-                        ForEach(Palette.shared.styles(for: [.forDocument(url), .library])) { style in
+                        ForEach(styles) { style in
                             Button(style.meaning) { _ = annotator.highlightSelection(colour: style.nsColor) }
                         }
                     }
                     .disabled(!annotator.hasSelection)
+                    UnderlineMenu(annotator: annotator, styles: styles)
                     SelectionNoteButton(annotator: annotator, colour: .systemYellow)
                     Button("Copy selection") {
                         if let selection = annotator.selectionForHandoff() { ChatGPTHandoff.copy(selection.quoted) }

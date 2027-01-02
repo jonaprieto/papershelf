@@ -615,6 +615,17 @@ printf '%s\n' \
   "{\"jsonrpc\":\"2.0\",\"id\":\"123\",\"method\":\"tools/call\",\"params\":{\"name\":\"search_documents\",\"arguments\":{\"query\":\"hello\",\"folder\":\"$FOLDER\",\"limit\":-1}}}" \
   "{\"jsonrpc\":\"2.0\",\"id\":\"124\",\"method\":\"tools/call\",\"params\":{\"name\":\"search_documents\",\"arguments\":{\"query\":\"text:hello\",\"folder\":\"$FOLDER\",\"pages_per_document\":-1}}}" \
   '{"jsonrpc":"2.0","id":"125","method":"tools/call","params":{"name":"read_document","arguments":{"document_id":"doc-1","max_characters":-1}}}' \
+  '{"jsonrpc":"2.0","id":"126","method":"ping"}' \
+  '{"jsonrpc":"2.0","id":"answer","result":{}}' \
+  '{"jsonrpc":"2.0","id":"127","method":"tools/call","params":{"name":"read_document","arguments":{"document_id":"doc-1","pages":7}}}' \
+  '{"jsonrpc":"2.0","id":"128","method":"tools/call","params":{"name":"read_document","arguments":{"document_id":"doc-1","pages":"-1"}}}' \
+  '{"jsonrpc":"2.0","id":"129","method":"tools/call","params":{"name":"remove_bookmark","arguments":{"id":true}}}' \
+  '{"jsonrpc":"2.0","id":"130","method":"tools/call","params":{"name":"rename_bookmark","arguments":{"id":2,"label":"   "}}}' \
+  '{"jsonrpc":"2.0","id":"131","method":"tools/call","params":{"name":"set_highlight_profile","arguments":{"scope":"library","style_id":"00000000-0000-0000-0000-000000000001","meaning":5}}}' \
+  '{"jsonrpc":"2.0","id":"132","method":"tools/call","params":{"name":"add_highlighter","arguments":{"color":"#123456","meaning":"   "}}}' \
+  "{\"jsonrpc\":\"2.0\",\"id\":\"133\",\"method\":\"tools/call\",\"params\":{\"name\":\"list_highlights\",\"arguments\":{\"path\":\"$LIBRARY_DB\"}}}" \
+  "{\"jsonrpc\":\"2.0\",\"id\":\"134\",\"method\":\"tools/call\",\"params\":{\"name\":\"add_to_project\",\"arguments\":{\"project\":\"Dissertation\",\"paths\":[\"$LIBRARY_DB\"]}}}" \
+  '{"jsonrpc":"2.0","id":"135","method":"tools/call","params":{"name":"bibliography","arguments":{"document_ids":["doc-9"]}}}' \
   '{"jsonrpc":"2.0","id":"91","method":"tools/call","params":{"name":"apply_file_changes","arguments":{"token":"deadbeef"}}}' \
   "{\"jsonrpc\":\"2.0\",\"id\":\"92\",\"method\":\"tools/call\",\"params\":{\"name\":\"propose_file_changes\",\"arguments\":{\"folder\":\"$RENAMES\"}}}" \
   | PAPERSHELF_LIBRARY_PATH="$LIBRARY_DB" \

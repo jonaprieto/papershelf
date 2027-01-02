@@ -50,7 +50,10 @@ check.failed = False
 # only `recursive` differing between the two, which have to answer with different tokens
 # from each other despite describing the same one move.
 # The three negative limits (123-125) are in the 81 as well.
-check("no reply to a notification", len(seen) == 10 + 5 + 81 + 3 + 1)
+# Ten more (126-135) refuse input the tools used to take; the client's own answer sent
+# between them (id "answer") is not a request and must not be replied to.
+check("no reply to a notification", len(seen) == 10 + 5 + 81 + 10 + 3 + 1)
+check("a client's answer gets no reply", "answer" not in seen)
 
 d = result("d")
 check(
@@ -955,5 +958,23 @@ check(
     "truncated at 0 characters" in json.dumps(result("125"))
     and not result("125").get("isError"),
 )
+
+
+
+def refused(id, word):
+    reply = result(id)
+    return reply.get("isError") is True and word in json.dumps(reply)
+
+
+check("ping is answered with an empty result", seen.get("126", {}).get("result") == {})
+check("a number for pages is refused rather than read as the whole document", refused("127", "pages"))
+check("a range with no first page is refused", refused("128", "pages"))
+check("true is not bookmark 1", refused("129", "'id'"))
+check("a blank bookmark label is refused", refused("130", "'label'"))
+check("a meaning that is not text is refused", refused("131", "'meaning'"))
+check("a highlighter with a blank meaning is refused", refused("132", "'meaning'"))
+check("a file that is not a PDF is not reported as unmarked", refused("133", "could not be opened"))
+check("a file that is not a PDF is not filed as a paper", refused("134", "not a PDF"))
+check("a paper whose file is gone is not cited from its name", refused("135", ""))
 
 sys.exit(1 if check.failed else 0)

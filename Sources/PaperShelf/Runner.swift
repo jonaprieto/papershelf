@@ -530,9 +530,7 @@ final class Runner {
     ) async -> (matched: Set<String>, unindexed: Int) {
         guard let library = Library.shared,
               let idsByPath = try? await library.documentIDsByPath() else { return ([], items.count) }
-        let indexed = Set(((try? await library.textIndexRows()) ?? [])
-            .filter { $0.extractedAt != nil }
-            .map(\.documentID))
+        let indexed = (try? await library.indexedDocumentIDs()) ?? []
 
         var matched: Set<String>?
         for term in terms {

@@ -1,6 +1,108 @@
 import SwiftUI
 import PaperShelfCore
 
+struct UnderlineMenu: View {
+    let annotator: Annotator
+    let styles: [HighlightStyle]
+
+    var body: some View {
+        Menu {
+            ForEach(Array(styles.enumerated()), id: \.element.id) { index, style in
+                Button {
+                    if annotator.highlightSelection(colour: style.nsColor, kind: .underline) > 0 {
+                        Prefs.shared.lastHighlightColour = style.id.uuidString
+                    }
+                } label: {
+                    Label {
+                        Text(style.meaning.isEmpty ? "Colour \(index + 1)" : style.meaning)
+                    } icon: {
+                        swatchImage(style.nsColor)
+                    }
+                    .labelStyle(.titleAndIcon)
+                }
+            }
+        } label: {
+            Label("Underline selection", systemImage: "underline")
+        }
+        .disabled(!annotator.hasSelection || styles.isEmpty)
+    }
+
+    var compact: some View {
+        self.labelStyle(.iconOnly)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .tip("Underline the selection in a colour")
+    }
+}
+
+/// Where a bar of the given size goes so it sits against the selected lines: above them
+/// where there is room, below them otherwise, and inside the pane either way. With no
+/// selection to measure it waits low in the middle of the pane.
+func selectionBarOrigin(bar: CGSize, selection: CGRect?, pane: CGSize) -> CGPoint {
+    let box = selection ?? CGRect(x: pane.width / 2, y: pane.height - 60, width: 0, height: 0)
+    let above = box.minY - bar.height - 8
+    let y = above > 8 ? above : min(box.maxY + 8, pane.height - bar.height - 8)
+    let x = min(max(box.midX - bar.width / 2, 8), max(8, pane.width - bar.width - 8))
+    return CGPoint(x: x, y: y)
+}
+
+/// A marking bar held against the selection it acts on, at whatever size it turns out to be.
+struct BySelection<Bar: View>: View {
+    let annotator: Annotator
+    @ViewBuilder let bar: Bar
+    @State private var size = CGSize.zero
+
+    var body: some View {
+        GeometryReader { geometry in
+            let origin = selectionBarOrigin(bar: size, selection: annotator.selectionRect,
+                                            pane: geometry.size)
+            bar.fixedSize()
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                // Unseen until it has been measured, so it does not slide in from the
+                // place a bar of no width would have had.
+                .opacity(size.width > 0 ? 1 : 0)
+                .offset(x: origin.x, y: origin.y)
+                .animation(size.width > 0 ? .easeOut(duration: 0.12) : nil, value: origin)
+        }
+    }
+}
+
+/// Speaks a note instead of typing it: the words are added to the end of what is there.
+struct DictationButton: View {
+    let dictation: NoteDictation
+    @Binding var text: String
+    let refocus: () -> Void
+
+    var body: some View {
+        Button {
+            if dictation.isRecording {
+                Task {
+                    if let spoken = await dictation.stop() {
+                        let separator = text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "" : " "
+                        text += separator + spoken
+                        refocus()
+                    }
+                }
+            } else {
+                dictation.start()
+            }
+        } label: {
+            Image(systemName: dictation.isRecording ? "stop.circle.fill" : "mic.fill")
+        }
+        .buttonStyle(.bordered)
+        .disabled(dictation.isTranscribing)
+        .accessibilityLabel(dictation.isRecording ? "Stop dictation" : "Dictate note")
+        .tip(dictation.isRecording ? "Stop recording and add the words to this note" : "Dictate this note on your Mac")
+        if let error = dictation.error {
+            Text(error)
+                .font(Face.caption)
+                .foregroundStyle(Ink.red)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct SelectionNoteButton: View {
     let annotator: Annotator
     let colour: NSColor

@@ -349,7 +349,8 @@ final class LibraryReader {
     }
 
     func noteRevision(forDocument id: String) throws -> String? {
-        try withStatement("SELECT MAX(updated_at) FROM notes WHERE document_id = ?;",
+        // The count as well as the newest date: deleting an older note moves no date.
+        try withStatement("SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM notes WHERE document_id = ?;",
                           bind: { statement in bindText(statement, 1, id) }) { statement in
             guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
             return columnText(statement, 0)

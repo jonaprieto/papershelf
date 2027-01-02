@@ -1,4 +1,5 @@
 import Foundation
+import PaperShelfCore
 
 /// The revision this server speaks natively, and the older ones it still answers.
 ///
@@ -54,6 +55,23 @@ func requireString(_ arguments: [String: Any], _ key: String) throws -> String {
         throw ToolFailure("'\(key)' is required and must be a non-empty string")
     }
     return value
+}
+
+/// JSON's true and false arrive as numbers that read as 1 and 0, so a flag sent where an
+/// id or a page belongs would otherwise name bookmark 1 or page 1.
+func isBoolean(_ value: Any?) -> Bool {
+    (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false
+}
+
+/// The profile to change. One that is there but cannot be read is refused rather than
+/// replaced: writing the defaults over it would drop every colour the reader added.
+func editableHighlightProfile() throws -> HighlightProfile {
+    if let stored = readHighlightProfile() { return stored }
+    if let url = highlightProfileURL(), FileManager.default.fileExists(atPath: url.path) {
+        throw ToolFailure("the highlight profile at \(url.path) cannot be read, so it was left "
+            + "as it is; repair or remove that file first")
+    }
+    return .defaults
 }
 
 func optionalBool(_ arguments: [String: Any], _ key: String, default fallback: Bool) -> Bool {

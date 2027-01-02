@@ -202,6 +202,8 @@ private func reread(_ url: URL, matching annotation: PDFAnnotation,
 /// write never leaves half a document where the paper was. A reader showing the file sees
 /// its date move and reads it again.
 private func rewrite(_ document: PDFDocument, to url: URL) throws {
+    // Through a link the replacement looked for the paper beside the link and found nothing.
+    let url = url.resolvingSymlinksInPath()
     guard let data = document.dataRepresentation() else {
         throw PDFMarkError("PDFKit could not serialize the document")
     }
