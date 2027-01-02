@@ -21,6 +21,18 @@ final class ReaderFindTests: XCTestCase {
         XCTAssertFalse(ResultsPane.requestsPDFSearch(other))
     }
 
+    /// A bare letter or digit in a text field is text. The reader window answered H, J, K,
+    /// L, the digits and N itself, so none of them could be typed into Find.
+    func testTheReaderWindowLeavesBareKeysToATextField() {
+        let field = NSTextView()
+        XCTAssertTrue(ReaderWindow.isTyping([], responder: field))
+        XCTAssertTrue(ReaderWindow.isTyping(.shift, responder: field), "a capital is still a letter")
+        XCTAssertFalse(ReaderWindow.isTyping(.command, responder: field), "\u{2318}F still opens Find")
+        XCTAssertFalse(ReaderWindow.isTyping([], responder: PDFView()), "the page takes no text")
+        field.isEditable = false
+        XCTAssertFalse(ReaderWindow.isTyping([], responder: field))
+    }
+
     /// ⌘F brings Find out and puts it away again, and putting it away gives the rail back
     /// as it was: hidden when Find opened it, on Pages when that was showing.
     func testFindTogglesAndGivesTheRailBack() throws {

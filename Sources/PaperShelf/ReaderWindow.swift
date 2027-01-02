@@ -154,7 +154,7 @@ struct ReaderWindow: View {
         // The five highlighters and a note, without a menu and without the shelf's command
         // table: this window has no scopes to resolve, so it reads the keys directly.
         .onKeyPress(phases: .down) { press in
-            if writingNote { return .ignored }
+            if writingNote || Self.isTyping(press.modifiers) { return .ignored }
             if let command = Command.pageActions.first(where: {
                 Keymap.shared.shortcut(for: $0)?.matches(press) == true
             }), command.performPageAction(on: annotator, fit: $fit) {
@@ -513,6 +513,15 @@ struct ReaderWindow: View {
             }
             .transition(.opacity)
         }
+    }
+
+    /// Whether a bare key is going into a text field: Find, or the search over the notes.
+    /// This window's keys are single letters and digits, and answered from here they never
+    /// reached the field, so those characters could not be typed in it.
+    static func isTyping(_ modifiers: EventModifiers,
+                         responder: NSResponder? = NSApp.keyWindow?.firstResponder) -> Bool {
+        modifiers.isDisjoint(with: [.command, .control, .option])
+            && (responder as? NSTextView)?.isEditable == true
     }
 
     /// 1 to 5 paint the selection, or repaint the selected mark, with the palette's

@@ -1359,8 +1359,11 @@ struct PDFSearchBar: View {
             annotator.updateFindHits()
         }
         .onKeyPress(.return) { advanceFind(by: 1) }
-        .onKeyPress("j") { advanceFind(by: 1) }
-        .onKeyPress("k") { advanceFind(by: -1) }
+        // Only once the phrase is committed and the keys have left the field. Heard while
+        // the field had them, J and K stepped through matches and never reached the query,
+        // so no word with either letter in it could be typed.
+        .onKeyPress("j") { focus == .navigation ? advanceFind(by: 1) : .ignored }
+        .onKeyPress("k") { focus == .navigation ? advanceFind(by: -1) : .ignored }
         .onKeyPress(.escape) {
             annotator.closeFind()
             Prefs.shared.closeFindRail()
