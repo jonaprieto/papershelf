@@ -28,6 +28,7 @@ struct MarkRow: View {
     let styleMeaning: (HighlightStyle) -> String
     /// Named in the handoff so an answer is about the right document.
     var documentTitle: String = ""
+    let dictation: NoteDictation
 
     /// Owned by the rail, so E there can open the editor on whichever row is selected.
     @Binding var editing: Bool
@@ -198,7 +199,7 @@ struct MarkRow: View {
                         .focused($editorFocused)
                         // Return keeps the note; with Shift it is a new line in it.
                         .onKeyPress(.return, phases: .down) { press in
-                            guard !press.modifiers.contains(.shift) else { return .ignored }
+                            guard !press.modifiers.contains(.shift), !dictationBusy else { return .ignored }
                             commit()
                             return .handled
                         }
@@ -210,9 +211,12 @@ struct MarkRow: View {
                     Button(replying ? "Reply" : "Save", action: commit)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
+                        .disabled(dictationBusy)
                         .tip(replying ? "Add this reply under the note (\u{21A9}). \u{21E7}\u{21A9} starts a new line."
                              : "Keep this note (\u{21A9}). \u{21E7}\u{21A9} starts a new line.")
                     Button("Cancel") { editing = false }.controlSize(.small)
+                    DictationButton(dictation: dictation, text: $text) { editorFocused = true }
+                        .controlSize(.small)
                 }
             }
         }
@@ -237,12 +241,15 @@ struct MarkRow: View {
         .onChange(of: editing, initial: true) { _, isEditing in
             guard isEditing else {
                 replying = false
+                dictation.cancel()
                 return
             }
             text = replying ? "" : mark.note
             DispatchQueue.main.async { editorFocused = true }
         }
     }
+
+    private var dictationBusy: Bool { dictation.isRecording || dictation.isTranscribing }
 
     private func commit() {
         if replying {
@@ -768,6 +775,7 @@ struct NotesRail: View {
             meaning: palette.meaning(for: mark.colour, scopes: effectiveMeaningScopes),
             styleMeaning: { palette.meaning(for: $0, scopes: effectiveMeaningScopes) },
             documentTitle: title,
+            dictation: dictation,
             editing: Binding(get: { editingMark == mark.id },
                              set: { editingMark = $0 ? mark.id : nil })
         )
@@ -791,31 +799,7 @@ struct NotesRail: View {
                     return .handled
                 }
             HStack {
-                Button {
-                    if dictation.isRecording {
-                        Task {
-                            if let text = await dictation.stop() {
-                                let separator = noteText.isEmpty || noteText.hasSuffix(" ") || noteText.hasSuffix("\n") ? "" : " "
-                                noteText += separator + text
-                                noteInputFocused = true
-                            }
-                        }
-                    } else {
-                        dictation.start()
-                    }
-                } label: {
-                    Image(systemName: dictation.isRecording ? "stop.circle.fill" : "mic.fill")
-                }
-                .buttonStyle(.bordered)
-                .disabled(dictation.isTranscribing)
-                .accessibilityLabel(dictation.isRecording ? "Stop dictation" : "Dictate note")
-                .tip(dictation.isRecording ? "Stop recording and add the words to this note" : "Dictate this note on your Mac")
-                if let error = dictation.error {
-                    Text(error)
-                        .font(Face.caption)
-                        .foregroundStyle(Ink.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                DictationButton(dictation: dictation, text: $noteText) { noteInputFocused = true }
             }
             HStack {
                 Button("Save", action: saveComposedNote)

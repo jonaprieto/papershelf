@@ -68,6 +68,41 @@ struct BySelection<Bar: View>: View {
     }
 }
 
+/// Speaks a note instead of typing it: the words are added to the end of what is there.
+struct DictationButton: View {
+    let dictation: NoteDictation
+    @Binding var text: String
+    let refocus: () -> Void
+
+    var body: some View {
+        Button {
+            if dictation.isRecording {
+                Task {
+                    if let spoken = await dictation.stop() {
+                        let separator = text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "" : " "
+                        text += separator + spoken
+                        refocus()
+                    }
+                }
+            } else {
+                dictation.start()
+            }
+        } label: {
+            Image(systemName: dictation.isRecording ? "stop.circle.fill" : "mic.fill")
+        }
+        .buttonStyle(.bordered)
+        .disabled(dictation.isTranscribing)
+        .accessibilityLabel(dictation.isRecording ? "Stop dictation" : "Dictate note")
+        .tip(dictation.isRecording ? "Stop recording and add the words to this note" : "Dictate this note on your Mac")
+        if let error = dictation.error {
+            Text(error)
+                .font(Face.caption)
+                .foregroundStyle(Ink.red)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct SelectionNoteButton: View {
     let annotator: Annotator
     let colour: NSColor
