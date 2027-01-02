@@ -353,6 +353,11 @@ final class Annotator {
         await writeTask?.value
     }
 
+    /// Every open paper written, for the moment the app is about to go away.
+    static func finishAll() async {
+        for reader in readers.allObjects { await reader.finishSaving() }
+    }
+
     /// Locks the file on screen with `password`, or takes its password off when that is
     /// nil, once the marks still waiting have been written into it. `typed` is a password
     /// somebody gave to open it, tried before the ones already known. Nil on success, or
@@ -1118,6 +1123,9 @@ final class Annotator {
             let write = await Annotator.persist(data, to: url, sidecar: sidecar)
             guard let self else { return }
             self.lastError = write.failure
+            // Still owed to the disk, so the next mark, a switch of papers or quitting
+            // tries again rather than dropping what the failed write was carrying.
+            if write.failure != nil { self.unsaved = true }
             if write.failure == nil {
                 self.notesSidecarDate = self.sidecarDate(for: url)
                 self.writtenDate = write.written

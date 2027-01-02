@@ -124,6 +124,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         checkForUpdates(manual: false)
     }
 
+    /// A mark waits half a second before it is written, and the write itself is a task.
+    /// Quitting inside either used to end the app with the last mark still in memory.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Task { @MainActor in
+            await Annotator.finishAll()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         AppDiagnostics.shared.record("terminate")
     }
