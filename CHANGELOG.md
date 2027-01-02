@@ -4,6 +4,38 @@ All notable changes to PaperShelf are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are plain semantic
 numbers rather than dates.
 
+## [1.24.0] - 2027-01-01
+
+### Added
+
+- The bar over a selection, and the page's right-click menu, underline the selection in
+  any highlighter colour.
+- The notes panel corrects the spelling and grammar of every note in a paper, with the AI
+  provider set in Settings. It asks first, leaves each reply line as it was written, and
+  Undo takes a correction back.
+- A reply, or a note being edited, can be dictated: the microphone sits beside Save.
+
+### Changed
+
+- Return keeps a note being written or edited. Shift-Return starts a new line in it.
+- The marking bar sits beside the selected lines in a reader window and in a split view,
+  as it already did in the library.
+
+### Fixed
+
+- J and K type into Find. In a reader window, so do H, L, N and the digits, in Find and in
+  the search over the notes; the window used to answer those keys itself.
+- A mark made just before quitting is written before the app goes away, and a write that
+  failed is tried again rather than forgotten.
+- The command palette searches the paper after a pause in the typing rather than on every
+  letter, the notes list no longer visits the disk once per mark, and a text search asks
+  the library only which papers have been read.
+- The MCP tools refuse input they used to misread: a number for `pages`, a range with no
+  first page, `true` for a bookmark id, a blank bookmark label or highlighter meaning, a
+  file that is not a PDF, and a paper whose file is gone. A highlight profile that cannot
+  be read is left alone rather than replaced with the defaults. Marks are written through
+  a symbolic link, a deleted note changes the revision, and `ping` is answered.
+
 ## [1.23.1] - 2026-12-16
 
 ### Fixed
