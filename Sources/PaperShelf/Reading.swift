@@ -471,8 +471,11 @@ struct NotesRail: View {
     /// than the whole palette.
     private var meaningsPresent: [String] {
         var seen: [String] = []
+        // Worked out once: the scopes resolve the paper's path, and asked per mark that
+        // was a trip to the filesystem for every mark on every pass.
+        let scopes = effectiveMeaningScopes
         for mark in marks {
-            let meaning = palette.meaning(for: mark.colour, scopes: effectiveMeaningScopes)
+            let meaning = palette.meaning(for: mark.colour, scopes: scopes)
             if !seen.contains(meaning) { seen.append(meaning) }
         }
         return seen
@@ -482,9 +485,10 @@ struct NotesRail: View {
     /// the note alike, ignoring case and accents the way Finder does.
     private var shownMarks: [Annotator.Mark] {
         let query = search.trimmingCharacters(in: .whitespaces)
+        let scopes = filter == nil ? [] : effectiveMeaningScopes
         return marks.filter {
             (filter == nil
-             || palette.meaning(for: $0.colour, scopes: effectiveMeaningScopes) == filter)
+             || palette.meaning(for: $0.colour, scopes: scopes) == filter)
             && (query.isEmpty
                 || $0.quoted.localizedStandardContains(query)
                 || $0.note.localizedStandardContains(query))
@@ -761,7 +765,8 @@ struct NotesRail: View {
     }
 
     private func row(for mark: Annotator.Mark, position: String) -> some View {
-        MarkRow(
+        let scopes = effectiveMeaningScopes
+        return MarkRow(
             mark: mark,
             shortID: live.shortIDs[ObjectIdentifier(mark.annotation)],
             position: position,
@@ -776,9 +781,9 @@ struct NotesRail: View {
             remove: { live.remove(mark) },
             save: { live.setNote($0, on: mark) },
             recolour: { live.setColour($0, on: mark) },
-            styles: palette.styles(for: effectiveMeaningScopes),
-            meaning: palette.meaning(for: mark.colour, scopes: effectiveMeaningScopes),
-            styleMeaning: { palette.meaning(for: $0, scopes: effectiveMeaningScopes) },
+            styles: palette.styles(for: scopes),
+            meaning: palette.meaning(for: mark.colour, scopes: scopes),
+            styleMeaning: { palette.meaning(for: $0, scopes: scopes) },
             documentTitle: title,
             dictation: dictation,
             editing: Binding(get: { editingMark == mark.id },

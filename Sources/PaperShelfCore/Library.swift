@@ -811,6 +811,19 @@ public actor Library {
         }
     }
 
+    /// The documents whose text has been read, and nothing else about them. A search asks
+    /// this on every query; `textIndexRows` answers it too, but reads and date-parses a row
+    /// per location to do so.
+    public func indexedDocumentIDs() throws -> Set<String> {
+        try withStatement("SELECT document_id FROM extracted_text WHERE extracted_at IS NOT NULL;") { statement in
+            var ids = Set<String>()
+            while sqlite3_step(statement) == SQLITE_ROW {
+                if let id = columnText(statement, 0) { ids.insert(id) }
+            }
+            return ids
+        }
+    }
+
     /// Every known path with the document it belongs to and when its text was last read.
     /// One query rather than one per file: the indexer asks this once and then knows what
     /// is left to do. A path with no text yet reports `nil`.

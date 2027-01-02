@@ -849,6 +849,10 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(stored.format, .markdown)
         let rows = try await library.textIndexRows()
         XCTAssertEqual(rows.first(where: { $0.path == "/tmp/a.pdf" })?.format, .markdown)
+
+        let unread = try await library.indexDocuments([Library.IndexInput(path: "/tmp/unread.pdf")])
+        let indexed = try await library.indexedDocumentIDs()
+        XCTAssertEqual(indexed, [id], "only the document whose text was read, not \(unread.map(\.id))")
     }
 
     /// A row written before the column existed reads back as nil, which is what makes it

@@ -342,8 +342,12 @@ struct CommandPalette: View {
         }
         .frame(width: width)
         .onAppear { fieldFocused = true }
-        .onChange(of: query) {
-            index = 0
+        .onChange(of: query) { index = 0 }
+        // After a pause in the typing rather than on every letter: the first search of a
+        // 500-page book takes over a second, and it ran before the letter was drawn.
+        .task(id: query) {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
             searchThisDocument()
         }
         .task(id: needle) { await searchTheLibrary() }
