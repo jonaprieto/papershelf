@@ -526,8 +526,13 @@ struct NotesRail: View {
             .task(id: documentIsOpen) { await loadSelectedDocument() }
             // Whatever the shadow document still owes the disk it owes now, rather than
             // whenever the panel happens to be torn down.
-            .onDisappear { shadow.flush(); dictation.cancel() }
-            .onChange(of: source) { _, _ in activeMeaningScope = nil; search = "" }
+            .onDisappear { shadow.flush(); dictation.cancel(); grammarTask?.cancel() }
+            .onChange(of: source) { _, _ in
+                activeMeaningScope = nil
+                search = ""
+                grammarTask?.cancel()
+                grammarStatus = nil
+            }
             .sheet(item: $editingMeaningScope) { scope in
                 HighlightMeaningEditor(palette: palette, scope: scope)
             }
@@ -916,11 +921,35 @@ struct NotesRail: View {
     /// What the document holds, and the one control that changes what is listed.
     private var summaryBar: some View {
         HStack(spacing: Space.step) {
-            Text(filter ?? tally)
+            Text(grammarStatus ?? filter ?? tally)
                 .font(Face.control)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer(minLength: Space.tight)
+            if prefs.aiEnabled, grammarTask != nil || marks.contains(where: { !$0.note.isEmpty }) {
+                Button {
+                    if let grammarTask {
+                        grammarTask.cancel()
+                    } else {
+                        confirmingGrammar = true
+                    }
+                } label: {
+                    Image(systemName: grammarTask == nil ? "text.badge.checkmark" : "stop.circle")
+                }
+                .buttonStyle(.borderless)
+                .fixedSize()
+                .accessibilityLabel(grammarTask == nil ? "Fix the grammar of every note" : "Stop fixing grammar")
+                .tip(grammarTask == nil ? "Fix the spelling and grammar of every note in this document"
+                     : "Stop. Notes already corrected stay corrected.")
+                .confirmationDialog("Fix the grammar of every note in this document?",
+                                    isPresented: $confirmingGrammar) {
+                    Button("Fix \(counted(marks.filter { !$0.note.isEmpty }.count, "note"))", action: fixGrammar)
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Each note is sent to \(prefs.aiModel) at \(prefs.aiBaseURL) and the corrected "
+                         + "text is written into the PDF. Undo takes the corrections back one note at a time.")
+                }
+            }
             Menu {
                 Button("All marks") { filter = nil }
                 if !meaningsPresent.isEmpty { Divider() }
@@ -1042,6 +1071,44 @@ struct NotesRail: View {
     }
 
     @State private var clearing = false
+    @State private var confirmingGrammar = false
+    @State private var grammarTask: Task<Void, Never>?
+    /// How the correction is going or how it ended, shown where the tally is.
+    @State private var grammarStatus: String?
+
+    /// Sends each note to the configured provider and keeps what comes back, one note at a
+    /// time so a failure or a stop leaves the rest exactly as written.
+    private func fixGrammar() {
+        let target = live
+        let notes = target.marks.filter { !$0.note.isEmpty }.map { (id: $0.id, note: $0.note) }
+        let client = AIClient(baseURL: prefs.aiBaseURL, model: prefs.aiModel,
+                              apiKey: resolvedKey(useEnvironment: prefs.aiUseEnvironment))
+        grammarTask = Task {
+            var changed = 0
+            var failure: String?
+            for (index, entry) in notes.enumerated() {
+                grammarStatus = "Checking grammar \(index + 1)/\(notes.count)"
+                do {
+                    let reply = try await client.ask(system: noteGrammarInstruction, user: entry.note,
+                                                     feature: .readingAssistant)
+                    guard !Task.isCancelled else { break }
+                    // The note as it stands now: one edited while its correction was on the
+                    // way keeps what the reader wrote.
+                    if let mark = target.marks.first(where: { $0.id == entry.id }), mark.note == entry.note,
+                       let corrected = acceptedCorrection(of: entry.note, corrected: reply) {
+                        target.setNote(corrected, on: mark)
+                        changed += 1
+                    }
+                } catch {
+                    if !Task.isCancelled { failure = error.localizedDescription }
+                    break
+                }
+            }
+            let outcome = changed == 0 ? "No notes changed" : "\(counted(changed, "note")) corrected"
+            grammarStatus = failure.map { "\(outcome). Stopped: \($0)" } ?? outcome
+            grammarTask = nil
+        }
+    }
     /// Which meaning the list is narrowed to, or nil for all of them.
     @State private var filter: String?
     /// Text the listed marks must contain, in the passage or the note.

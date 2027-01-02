@@ -31,4 +31,21 @@ final class NoteRepliesTests: XCTestCase {
         XCTAssertTrue(noteThread(note).replies.isEmpty)
         XCTAssertEqual(noteThread(note).note, note)
     }
+
+    func testACorrectionKeepsTheThreadOrIsRefused() {
+        let note = appendingReply("i agre with this", by: "Ana", at: noon, to: "shouldnt this be a definiton?")
+        let header = note.components(separatedBy: "\n")[2]
+        let good = "Shouldn't this be a definition?\n\n\(header)\nI agree with this."
+        XCTAssertEqual(acceptedCorrection(of: note, corrected: "  \(good)\n"), good)
+        XCTAssertNil(acceptedCorrection(of: note, corrected: note), "nothing changed")
+        XCTAssertNil(acceptedCorrection(of: note, corrected: "  "), "an empty answer")
+        XCTAssertNil(acceptedCorrection(of: note, corrected: "Shouldn't this be a definition? I agree with this."),
+                     "the reply was folded into the note")
+        XCTAssertNil(acceptedCorrection(
+            of: note, corrected: good.replacingOccurrences(of: "from Ana", with: "from Anna")),
+                     "the reply changed hands")
+        XCTAssertNil(acceptedCorrection(of: note, corrected: "\(header)\nI agree with this."),
+                     "the note itself was dropped")
+        XCTAssertEqual(acceptedCorrection(of: "teh proof", corrected: "The proof."), "The proof.")
+    }
 }
